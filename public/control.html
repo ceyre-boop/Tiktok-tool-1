@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat vs Colin — control</title>
+  <style>
+    body { font: 16px -apple-system, system-ui, sans-serif; background: #111; color: #eee; max-width: 560px; margin: 28px auto; padding: 0 16px; }
+    h2 { margin: 0 0 4px; } h3 { margin: 26px 0 8px; color: #aaa; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { padding: 12px 16px; font-size: 16px; font-weight: 700; border: 0; border-radius: 10px; background: #333; color: #fff; cursor: pointer; }
+    button.go { background: #ff2d95; }
+    button.on { background: #ffd84a; color: #000; }
+    #msg { margin-top: 12px; color: #8f8; min-height: 1.2em; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #2a2a2a; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: #999; font-weight: 600; font-size: 13px; }
+    .muted { color: #888; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h2>Chat vs Colin</h2>
+  <div class="muted">Game: <a href="/" target="_blank" style="color:#22e4ff">localhost:4370</a> — keep it in its own Chrome window for LIVE Studio window capture.</div>
+
+  <h3>Round</h3>
+  <div class="row">
+    <button class="go" data-action="next">Next ▶ (end round / skip vote)</button>
+  </div>
+
+  <h3>Play this game now</h3>
+  <div class="row">
+    <button data-mode="dodge">Dodge</button>
+    <button data-mode="boss">Boss Fight</button>
+    <button data-mode="tug">Tug of War</button>
+    <button data-mode="breaker">Break Colin</button>
+  </div>
+
+  <h3>Switches</h3>
+  <div class="row">
+    <button id="battle" data-toggle="battle">⚔️ Battle mode</button>
+    <button id="voice" data-toggle="voice">🔊 Voice</button>
+    <button id="pause" data-toggle="pause">⏸ Pause</button>
+  </div>
+  <div id="msg"></div>
+
+  <h3>What earns (all rounds so far)</h3>
+  <table>
+    <thead><tr><th>Game</th><th>Rounds</th><th>Min</th><th>💎</th><th>💎/min</th><th>Chats/min</th><th>Colin won</th></tr></thead>
+    <tbody id="stats"><tr><td colspan="7" class="muted">No rounds yet</td></tr></tbody>
+  </table>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const msg = (t) => ($('msg').textContent = t);
+    let control = { battle: false, voice: true, paused: false };
+    const show = () => {
+      $('battle').classList.toggle('on', control.battle);
+      $('voice').classList.toggle('on', control.voice);
+      $('pause').classList.toggle('on', control.paused);
+    };
+    const post = (body) =>
+      fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        .then((r) => r.json().then((j) => {
+          if (!r.ok) return msg(j.error || 'Failed');
+          control = j; show(); msg('Sent');
+        }))
+        .catch(() => msg('Server not running'));
+    document.querySelectorAll('[data-action]').forEach((b) => (b.onclick = () => post({ action: b.dataset.action })));
+    document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => post({ action: 'mode', value: b.dataset.mode })));
+    document.querySelectorAll('[data-toggle]').forEach((b) => (b.onclick = () => {
+      const key = b.dataset.toggle === 'pause' ? 'paused' : b.dataset.toggle;
+      post({ action: b.dataset.toggle, value: !control[key] });
+    }));
+    fetch('/api/state').then((r) => r.json()).then((s) => { control = s.control; show(); });
+
+    function cell(text) { const td = document.createElement('td'); td.textContent = text; return td; }
+    function loadStats() {
+      fetch('/api/stats').then((r) => r.json()).then((rows) => {
+        if (!rows.length) return;
+        $('stats').replaceChildren(...rows.map((s) => {
+          const tr = document.createElement('tr');
+          tr.append(cell(s.mode), cell(s.rounds), cell(s.minutes), cell(s.diamonds.toLocaleString()), cell(s.diamondsPerMin), cell(s.chatsPerMin), cell(`${s.colinWins}/${s.rounds}`));
+          return tr;
+        }));
+      }).catch(() => {});
+    }
+    loadStats();
+    setInterval(loadStats, 10000);
+  </script>
+</body>
+</html>

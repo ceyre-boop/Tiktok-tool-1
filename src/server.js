@@ -1,0 +1,185 @@
+// Local game server: serves public/ (the game page and control page) and pushes stream events
+// to the page over a WebSocket. Events come from src/listen.js; this adds what only the server
+// can know: lifetime gifter tiers (data/gifters.json) and tonight's Throne. It also records each
+// round (data/rounds.jsonl) so we can see which game modes earn and which chat enjoys.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { WebSocketServer, WebSocket } from 'ws';
+import { createGifterBook, VIP_TIERS } from './gifters.js';
+import { createSession } from './session.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const publicDir = path.join(root, 'public');
+const CHAT_KEEP = 8;
+export const MODES = ['dodge', 'boss', 'tug', 'breaker', 'battle'];
+
+/** Per-mode totals from round summaries: what earns, what chat talks in, who wins. */
+export function modeStats(rounds) {
+  const by = new Map();
+  for (const r of rounds) {
+    const s = by.get(r.mode) || { mode: r.mode, rounds: 0, minutes: 0, diamonds: 0, chats: 0, likes: 0, colinWins: 0 };
+    s.rounds += 1;
+    s.minutes += r.ms / 60_000;
+    s.diamonds += r.diamonds;
+    s.chats += r.chats;
+    s.likes += r.likes;
+    if (r.winner === 'colin') s.colinWins += 1;
+    by.set(r.mode, s);
+  }
+  return [...by.values()]
+    .map((s) => ({
+      ...s,
+      minutes: Math.round(s.minutes * 10) / 10,
+      diamondsPerMin: s.minutes ? Math.round((s.diamonds / s.minutes) * 10) / 10 : 0,
+      chatsPerMin: s.minutes ? Math.round((s.chats / s.minutes) * 10) / 10 : 0,
+    }))
+    .sort((a, b) => b.diamondsPerMin - a.diamondsPerMin);
+}
+
+function readRounds(file) {
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).flatMap((line) => {
+    try { return [JSON.parse(line)]; } catch { return []; }
+  });
+}
+
+const num = (v) => (Number.isFinite(v) && v >= 0 && v < 1e9 ? v : null);
+
+export function startOverlayServer({
+  port = Number(process.env.PORT) || 4370,
+  host = '127.0.0.1',
+  dataDir = process.env.DATA_DIR || path.join(root, 'data'),
+} = {}) {
+  const book = createGifterBook({ file: path.join(dataDir, 'gifters.json') });
+  const session = createSession();
+  const roundsFile = path.join(dataDir, 'rounds.jsonl');
+  const seenRounds = new Set();
+  const state = {
+    total: 0,
+    chats: [],
+    throne: null,
+    top: [],
+    control: { battle: false, voice: true, paused: false },
+  };
+
+  const app = express();
+  app.use(express.json({ limit: '16kb' }));
+  app.use(express.static(publicDir));
+
+  app.get('/api/state', (_req, res) => res.json(state));
+
+  // Control page buttons. Body: { action, value }
+  //   next            end this round now (or skip the result / close the vote)
+  //   mode  <id>      start this game now (the current round is dropped)
+  //   battle <bool>   battle mode on/off (pauses the games, shoutouts + MVP board)
+  //   voice <bool>    text-to-speech on/off
+  //   pause <bool>    freeze the game
+  app.post('/api/control', (req, res) => {
+    const { action, value } = req.body || {};
+    if (action === 'mode' && !MODES.includes(value)) return res.status(400).json({ error: 'unknown mode' });
+    if (['battle', 'voice', 'pause'].includes(action)) {
+      if (typeof value !== 'boolean') return res.status(400).json({ error: `${action} needs true or false` });
+      state.control[action === 'pause' ? 'paused' : action] = value;
+    } else if (!['next', 'mode'].includes(action)) {
+      return res.status(400).json({ error: 'unknown action' });
+    }
+    send({ type: 'control', action, value, control: state.control });
+    res.json(state.control);
+  });
+
+  // The game page posts one summary per finished round.
+  app.post('/api/round', (req, res) => {
+    const b = req.body || {};
+    const r = {
+      at: new Date().toISOString(),
+      mode: b.mode,
+      ms: num(b.ms),
+      diamonds: num(b.diamonds),
+      gifters: num(b.gifters),
+      chats: num(b.chats),
+      likes: num(b.likes),
+      winner: ['colin', 'chat'].includes(b.winner) ? b.winner : null,
+    };
+    const id = typeof b.roundId === 'string' ? b.roundId.slice(0, 40) : '';
+    if (!MODES.includes(r.mode) || !id || [r.ms, r.diamonds, r.gifters, r.chats, r.likes].includes(null)) {
+      return res.status(400).json({ error: 'bad round summary' });
+    }
+    if (seenRounds.has(id)) return res.json({ ok: true, duplicate: true }); // two game tabs open
+    seenRounds.add(id);
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.appendFileSync(roundsFile, `${JSON.stringify(r)}\n`);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/stats', (_req, res) => res.json(modeStats(readRounds(roundsFile))));
+
+  const server = http.createServer(app);
+  // Only pages served from this computer may read the feed (stops other websites in the
+  // same browser from connecting to ws://localhost). No Origin = a non-browser client.
+  const localOrigin = (origin) => {
+    if (!origin) return true;
+    try {
+      return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
+    } catch {
+      return false;
+    }
+  };
+  const wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ origin }) => localOrigin(origin) });
+  wss.on('connection', (ws) => ws.send(JSON.stringify({ type: 'state', ...state, now: Date.now() })));
+
+  function send(evt) {
+    const msg = JSON.stringify({ ...evt, now: Date.now() });
+    for (const ws of wss.clients) if (ws.readyState === WebSocket.OPEN) ws.send(msg);
+  }
+
+  // Called by listen.js for every normalized event. Adds tier / throne / VIP info, then sends.
+  function broadcast(evt) {
+    const key = evt.userId ?? evt.user;
+    if (evt.type === 'gift') {
+      if (typeof evt.total === 'number') state.total = evt.total;
+      const delta = evt.delta > 0 ? evt.delta : 0;
+      const rec = delta ? book.add(key, evt.user, delta) : book.lookup(key) || { lifetime: 0, tier: null };
+      const s = session.addGift(evt.user, delta);
+      evt = {
+        ...evt,
+        lifetime: rec.lifetime,
+        tier: rec.tier,
+        tierUp: delta && rec.prevTier !== rec.tier ? rec.tier : null,
+        throne: s.throne,
+        crowned: s.crowned,
+        dethroned: s.dethroned,
+      };
+      state.throne = s.throne;
+      state.top = session.top(5);
+    } else if (evt.type === 'join' || evt.type === 'chat' || evt.type === 'follow') {
+      const rec = book.lookup(key);
+      evt = { ...evt, tier: rec?.tier ?? null, lifetime: rec?.lifetime ?? 0 };
+      if (evt.type === 'join') evt.vip = VIP_TIERS.has(evt.tier) && session.shouldAnnounceEntrance(key);
+      if (evt.type === 'chat') state.chats = [...state.chats, { user: evt.user, text: evt.text, tier: evt.tier }].slice(-CHAT_KEEP);
+    }
+    send(evt);
+  }
+
+  const ready = new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => resolve());
+  });
+  const url = `http://${host === '127.0.0.1' ? 'localhost' : host}:${port}`;
+
+  return {
+    broadcast,
+    ready,
+    url,
+    close: () =>
+      new Promise((r) => {
+        book.flush();
+        for (const ws of wss.clients) ws.terminate();
+        wss.close();
+        server.close(() => r());
+      }),
+  };
+}

@@ -1,0 +1,164 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createGifterBook, tierFor } from '../src/gifters.js';
+import { createSession } from '../src/session.js';
+import { modeStats, startOverlayServer } from '../src/server.js';
+import {
+  leastRecent, momentTier, parseVote, punishmentOptions, speakableChat, speakableName,
+  tallyVotes, voteOptions, winningOption,
+} from '../public/game/rules.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'se-test-'));
+
+// ---------- rules ----------
+test('votes: digits at the start count, the king counts 3x, ties go to the earlier option', () => {
+  assert.equal(parseVote('2', 3), 1);
+  assert.equal(parseVote(' 3!! pls', 3), 2);
+  assert.equal(parseVote('12', 3), null);
+  assert.equal(parseVote('4', 3), null);
+  assert.equal(parseVote('i vote 1', 3), null);
+  const votes = new Map([['@a', 0], ['@b', 0], ['@king', 1]]);
+  assert.deepEqual(tallyVotes(votes, 3, '@king'), [2, 3, 0]);
+  assert.equal(winningOption([2, 3, 0]), 1);
+  assert.equal(winningOption([2, 2, 0]), 0);
+  assert.equal(winningOption([0, 0, 0], 2), 2);
+});
+
+test('rotation: the vote never offers the game just played; least recent comes next', () => {
+  assert.deepEqual(voteOptions('dodge'), ['boss', 'tug', 'breaker']);
+  assert.ok(!voteOptions('tug').includes('tug'));
+  assert.equal(leastRecent([]), 'dodge');
+  assert.equal(leastRecent(['dodge', 'boss', 'tug']), 'breaker');
+  assert.equal(leastRecent(['dodge', 'boss', 'tug', 'breaker', 'dodge']), 'boss');
+  assert.notDeepEqual(punishmentOptions(0), punishmentOptions(1));
+  assert.equal(new Set(punishmentOptions(5)).size, 3);
+});
+
+test('gift moments and tiers have the agreed thresholds', () => {
+  assert.deepEqual([1, 9, 10, 99, 100, 499, 500].map(momentTier), ['small', 'small', 'medium', 'medium', 'big', 'big', 'break']);
+  assert.deepEqual([0, 1, 99, 100, 999, 1000, 9999, 10000].map(tierFor), [null, 'Fan', 'Fan', 'Supporter', 'Supporter', 'Hero', 'Hero', 'Legend']);
+});
+
+test('speech skips links, emoji and walls of text, and reads handles cleanly', () => {
+  assert.equal(speakableName('@kady_1111_'), 'kady');
+  assert.equal(speakableName('@leon.walker207'), 'leon walker');
+  assert.equal(speakableName('@'), 'someone');
+  assert.equal(speakableChat('go to www.spam.com'), null);
+  assert.equal(speakableChat('🔥🔥🔥'), null);
+  assert.equal(speakableChat('[emote]'), null);
+  assert.equal(speakableChat('x'.repeat(121)), null);
+  assert.equal(speakableChat('  hi colin  '), 'hi colin');
+});
+
+// ---------- gifter memory ----------
+test('gifter memory survives a restart and reports tier changes', () => {
+  const file = path.join(tmp(), 'gifters.json');
+  const a = createGifterBook({ file });
+  assert.deepEqual(a.add('1', '@amy', 99), { lifetime: 99, tier: 'Fan', prevTier: null });
+  assert.deepEqual(a.add('1', '@amy', 1), { lifetime: 100, tier: 'Supporter', prevTier: 'Fan' });
+  a.flush();
+  const b = createGifterBook({ file });
+  assert.equal(b.lookup('1').lifetime, 100);
+  assert.equal(b.lookup('1').tier, 'Supporter');
+  assert.equal(b.lookup('nobody'), null);
+});
+
+test('an unreadable gifter file is kept aside, not deleted', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'gifters.json');
+  fs.writeFileSync(file, '{broken');
+  const orig = console.error;
+  console.error = () => {};
+  const book = createGifterBook({ file });
+  console.error = orig;
+  assert.equal(book.lookup('1'), null);
+  assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('gifters.json.broken-')));
+});
+
+// ---------- throne ----------
+test('throne: first gifter is crowned, you must beat the king to take it', () => {
+  const s = createSession();
+  assert.equal(s.addGift('@amy', 50).crowned, true);
+  const tie = s.addGift('@bob', 50);
+  assert.equal(tie.dethroned, null);
+  assert.equal(tie.throne.user, '@amy');
+  const steal = s.addGift('@bob', 1);
+  assert.deepEqual(steal.dethroned, { from: '@amy', to: '@bob' });
+  assert.equal(s.throne().diamonds, 51);
+  assert.deepEqual(s.top(2).map((t) => t.user), ['@bob', '@amy']);
+});
+
+test('VIP entrance is announced at most once per 10 minutes', () => {
+  const s = createSession();
+  assert.equal(s.shouldAnnounceEntrance('1', 0), true);
+  assert.equal(s.shouldAnnounceEntrance('1', 9 * 60_000), false);
+  assert.equal(s.shouldAnnounceEntrance('1', 11 * 60_000), true);
+});
+
+test('modeStats ranks modes by diamonds per minute', () => {
+  const stats = modeStats([
+    { mode: 'dodge', ms: 120_000, diamonds: 100, chats: 20, likes: 0, winner: 'colin' },
+    { mode: 'boss', ms: 60_000, diamonds: 300, chats: 5, likes: 0, winner: 'chat' },
+  ]);
+  assert.deepEqual(stats.map((s) => [s.mode, s.diamondsPerMin]), [['boss', 300], ['dodge', 50]]);
+  assert.equal(stats[1].colinWins, 1);
+});
+
+// ---------- server ----------
+test('server: control, round and stats endpoints', async () => {
+  const dataDir = tmp();
+  const srv = startOverlayServer({ port: 4399, dataDir });
+  await srv.ready;
+  const base = 'http://127.0.0.1:4399';
+  const post = (p, body) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await post('/api/control', { action: 'mode', value: 'nope' })).status, 400);
+    assert.equal((await post('/api/control', { action: 'battle', value: 'yes' })).status, 400);
+    const ctl = await (await post('/api/control', { action: 'pause', value: true })).json();
+    assert.equal(ctl.paused, true);
+    assert.equal((await (await fetch(`${base}/api/state`)).json()).control.paused, true);
+
+    const round = { roundId: 'r1', mode: 'tug', ms: 60_000, diamonds: 42, gifters: 3, chats: 10, likes: 50, winner: 'chat' };
+    assert.equal((await post('/api/round', round)).status, 200);
+    assert.equal((await (await post('/api/round', round)).json()).duplicate, true);
+    assert.equal((await post('/api/round', { ...round, roundId: 'r2', mode: 'nope' })).status, 400);
+    assert.equal((await post('/api/round', { ...round, roundId: 'r3', diamonds: -1 })).status, 400);
+    const lines = fs.readFileSync(path.join(dataDir, 'rounds.jsonl'), 'utf8').trim().split('\n');
+    assert.equal(lines.length, 1);
+    const stats = await (await fetch(`${base}/api/stats`)).json();
+    assert.deepEqual(stats.map((s) => [s.mode, s.diamonds]), [['tug', 42]]);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('server: gifts get lifetime tier, tier-ups and throne changes', async () => {
+  const dataDir = tmp();
+  const srv = startOverlayServer({ port: 4398, dataDir });
+  await srv.ready;
+  try {
+    const sent = [];
+    const { WebSocket } = await import('ws');
+    const ws = new WebSocket('ws://127.0.0.1:4398/ws');
+    await new Promise((r) => ws.once('open', r));
+    ws.on('message', (m) => sent.push(JSON.parse(m)));
+    srv.broadcast({ type: 'gift', user: '@amy', userId: '1', gift: 'Rose', delta: 99, value: 99, total: 99 });
+    srv.broadcast({ type: 'gift', user: '@bob', userId: '2', gift: 'Galaxy', delta: 1000, value: 1000, total: 1099 });
+    srv.broadcast({ type: 'join', user: '@bob', userId: '2' });
+    srv.broadcast({ type: 'join', user: '@bob', userId: '2' });
+    await new Promise((r) => setTimeout(r, 100));
+    ws.close();
+    const gifts = sent.filter((e) => e.type === 'gift');
+    assert.equal(gifts[0].tier, 'Fan');
+    assert.equal(gifts[0].crowned, true);
+    assert.equal(gifts[1].tierUp, 'Hero');
+    assert.deepEqual(gifts[1].dethroned, { from: '@amy', to: '@bob' });
+    assert.deepEqual(sent.filter((e) => e.type === 'join').map((e) => e.vip), [true, false]);
+  } finally {
+    await srv.close();
+  }
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'gifters.json'), 'utf8')).users['2'].lifetime, 1000);
+});

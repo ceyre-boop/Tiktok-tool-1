@@ -1,0 +1,400 @@
+// Always-on layers, drawn over every game mode:
+//   HUD (the Throne, mode name, round timer, tonight's diamonds), gift moments (small float,
+//   medium burst, spotlight takeovers), BREAK COLIN, VIP entrances, tier-ups, dethronings,
+//   the hook banner for new viewers, the chat feed and the frame for Colin's camera.
+// Gifts, kings and VIPs are also read aloud through voice.js.
+
+import { ARENA, H, W, fmtTime, momentRank, momentTier, speakableName, tierColor } from './rules.js';
+import { COLORS, drawCrown, easeOut, font, panel, text } from './draw.js';
+
+const CHAT_KEEP = 8;
+const HOOK_AFTER_MS = 20_000;
+const SPOT_MS = { big: 3000, break: 4200, dethrone: 3600, vip: 4200, tierUp: 3000, crowned: 2600, banner: 3200 };
+const SPOT_RANK = { banner: 1, crowned: 1, big: 2, tierUp: 2, vip: 3, dethrone: 3, break: 4 };
+const MAX_SPOT_QUEUE = 4;
+const CAM = { x: 680, y: 1490, w: 370, h: 400 };
+
+const giftLine = (e) => `${e.gift} x${e.count}`;
+
+function ellipsize(g, str, maxW) {
+  if (g.measureText(str).width <= maxW) return str;
+  let s = str;
+  while (s.length > 1 && g.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
+  return `${s}…`;
+}
+
+export function createLayers({ fx, voice }) {
+  const chats = [];
+  let throne = null;
+  let total = 0;
+  let lastGiftAt = performance.now();
+  let hookText = '';
+  const comboTop = new Map(); // comboId -> highest moment rank reached
+  const floats = []; // small gifts: { e, age, x }
+  const bursts = []; // medium gifts: { e, age, x, y }
+  const spotQueue = []; // { kind, e, ... }
+  let spot = null; // { kind, ..., age, life }
+  let cracks = []; // break cracks drawn over everything for a while: { pts, age }
+  let t = 0;
+
+  // ---------- spotlight queue ----------
+  function enqueueSpot(s) {
+    s.life = SPOT_MS[s.kind];
+    // A running combo updates the spotlight it already has instead of queueing another.
+    if (s.comboId) {
+      if (spot && spot.comboId === s.comboId) {
+        const upgrade = SPOT_RANK[s.kind] > SPOT_RANK[spot.kind];
+        Object.assign(spot, s, { age: upgrade ? 0 : Math.min(spot.age, 600) });
+        return;
+      }
+      const q = spotQueue.find((x) => x.comboId === s.comboId);
+      if (q) return Object.assign(q, s);
+    }
+    if (!spot) return startSpot(s);
+    // A bigger moment cuts a smaller card short (it fades out in ~0.35s) instead of waiting.
+    if (SPOT_RANK[s.kind] > SPOT_RANK[spot.kind]) spot.life = Math.min(spot.life, spot.age + 350);
+    spotQueue.push(s);
+    spotQueue.sort((a, b) => SPOT_RANK[b.kind] - SPOT_RANK[a.kind]);
+    if (spotQueue.length > MAX_SPOT_QUEUE) spotQueue.pop(); // gift raid: drop the smallest waiting moment
+  }
+  function startSpot(s) {
+    spot = { ...s, age: 0 };
+    if (s.kind === 'break') breakEffects();
+    else if (s.kind === 'dethrone' || s.kind === 'vip') fx.flash(COLORS.gold, 0.35);
+    else fx.flash('#fff', 0.3);
+  }
+  function breakEffects() {
+    fx.shake(1.4);
+    fx.flash('#fff', 0.85);
+    for (let i = 0; i < 6; i++) fx.burst(Math.random() * W, ARENA.y + Math.random() * ARENA.h, null, 30, 1400);
+    cracks = makeCracks(W / 2 + (Math.random() - 0.5) * 300, ARENA.y + ARENA.h * 0.45);
+  }
+  function makeCracks(cx, cy) {
+    const out = [];
+    for (let i = 0; i < 14; i++) {
+      const pts = [[cx, cy]];
+      let a = (Math.PI * 2 * i) / 14 + Math.random() * 0.3;
+      let x = cx;
+      let y = cy;
+      for (let k = 0; k < 7; k++) {
+        a += (Math.random() - 0.5) * 0.7;
+        const len = 60 + Math.random() * 120;
+        x += Math.cos(a) * len;
+        y += Math.sin(a) * len;
+        pts.push([x, y]);
+      }
+      out.push(pts);
+    }
+    return { lines: out, age: 0 };
+  }
+
+  // ---------- gifts ----------
+  /** Returns the moment tier this event newly reached ('small'..'break'), or null. */
+  function onGift(e) {
+    lastGiftAt = performance.now();
+    if (typeof e.total === 'number') total = e.total;
+    const m = momentTier(e.value);
+    const prev = comboTop.get(e.comboId) ?? -1;
+    const reached = momentRank(m) > prev ? m : null;
+    if (reached) comboTop.set(e.comboId, momentRank(m));
+    if (e.final) setTimeout(() => comboTop.delete(e.comboId), 10_000);
+    const name = speakableName(e.user);
+
+    if (m === 'small') {
+      const f = floats.find((x) => x.e.comboId === e.comboId);
+      if (f) Object.assign(f, { e, age: 0 });
+      else floats.push({ e, age: 0, x: 140 + Math.random() * 800 });
+      if (floats.length > 12) floats.shift();
+      fx.flash('#fff', 0.08);
+    } else if (m === 'medium') {
+      const i = floats.findIndex((x) => x.e.comboId === e.comboId);
+      if (i >= 0) floats.splice(i, 1);
+      const b = bursts.find((x) => x.e.comboId === e.comboId);
+      const x = b?.x ?? 220 + Math.random() * 640;
+      const y = b?.y ?? ARENA.y + 90 + Math.random() * 160;
+      if (b) Object.assign(b, { e, age: 0 });
+      else bursts.push({ e, age: 0, x, y });
+      if (bursts.length > 6) bursts.shift();
+      fx.burst(x, y, null, b ? 10 : 22, 800);
+      fx.flash('#fff', 0.18);
+    } else {
+      for (const list of [floats, bursts]) {
+        const i = list.findIndex((x) => x.e.comboId === e.comboId);
+        if (i >= 0) list.splice(i, 1);
+      }
+      enqueueSpot({ kind: m, comboId: e.comboId, e });
+      if (reached === 'big') voice.say(`${name}! ${e.gift}! Thank you!`, 3, { rate: 1.1 });
+      if (reached === 'break') voice.say(`Oh no! ${name} just broke Colin!`, 3, { rate: 1.08, pitch: 1.05 });
+    }
+
+    // Status moments ride on the gift that caused them.
+    if (e.tierUp === 'Fan') {
+      fx.popText(W / 2, ARENA.y + ARENA.h - 120, `🎉 ${e.user} joined the FAN CLUB`, tierColor('Fan'), 50);
+    } else if (e.tierUp) {
+      enqueueSpot({ kind: 'tierUp', e, tier: e.tierUp });
+      voice.say(`${name} just became a ${e.tierUp}!`, 3);
+    }
+    if (e.dethroned) {
+      enqueueSpot({ kind: 'dethrone', from: e.dethroned.from, to: e.dethroned.to, e });
+      voice.say(`${speakableName(e.dethroned.to)} just stole the throne from ${speakableName(e.dethroned.from)}!`, 3);
+    } else if (e.crowned) {
+      enqueueSpot({ kind: 'crowned', e });
+    }
+    if (e.throne) throne = e.throne;
+    return reached;
+  }
+
+  function onEvent(e) {
+    switch (e.type) {
+      case 'gift':
+        return onGift(e);
+      case 'chat':
+        chats.push({ user: e.user, text: e.text, tier: e.tier });
+        if (chats.length > CHAT_KEEP) chats.shift();
+        voice.chat(e.user, e.text);
+        return null;
+      case 'join':
+        if (e.vip) {
+          enqueueSpot({ kind: 'vip', e, tier: e.tier });
+          voice.say(`${e.tier} ${speakableName(e.user)} has entered the room! Everybody show some love!`, 3);
+        }
+        return null;
+      case 'follow':
+        fx.popText(W / 2, ARENA.y + ARENA.h - 60, `+ ${e.user} followed`, COLORS.cyan, 44);
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  /** A big centred banner from the engine (round start, results, votes). */
+  function banner(title, sub, color = COLORS.pink) {
+    enqueueSpot({ kind: 'banner', title, sub, color });
+  }
+
+  function update(dt) {
+    t += dt;
+    for (const list of [floats, bursts]) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        list[i].age += dt;
+        if (list[i].age > (list === floats ? 2.8 : 2.6)) list.splice(i, 1);
+      }
+    }
+    if (spot) {
+      spot.age += dt * 1000;
+      if (spot.age >= spot.life) {
+        spot = null;
+        const n = spotQueue.shift();
+        if (n) startSpot(n);
+      }
+    }
+    if (cracks.lines) cracks.age += dt;
+  }
+
+  // ---------- drawing ----------
+  function drawHud(g, { title, timeLeftMs, sub }) {
+    // Throne (top left)
+    const tx = 24;
+    const ty = 140;
+    panel(g, tx, ty, 520, 170, { border: throne ? 'rgba(255,216,74,0.7)' : 'rgba(255,255,255,0.15)' });
+    drawCrown(g, tx + 70, ty + 70, 84, throne ? COLORS.gold : 'rgba(255,255,255,0.3)');
+    if (throne) {
+      text(g, 'KING OF THE STREAM', tx + 130, ty + 42, { size: 26, align: 'left', color: COLORS.gold });
+      text(g, throne.user, tx + 130, ty + 92, { size: 50, align: 'left', color: '#fff', maxW: 370 });
+      text(g, `💎 ${throne.diamonds.toLocaleString()}  ·  beat it to steal the crown`, tx + 130, ty + 140, { size: 24, align: 'left', color: COLORS.dim, maxW: 370, weight: 700 });
+    } else {
+      text(g, 'THE THRONE IS EMPTY', tx + 130, ty + 62, { size: 36, align: 'left', color: '#fff', maxW: 370 });
+      text(g, 'First gift takes the crown 👑', tx + 130, ty + 112, { size: 28, align: 'left', color: COLORS.gold, maxW: 370, weight: 700 });
+    }
+    // Mode + timer (top right)
+    const mx = 560;
+    panel(g, mx, ty, 496, 170);
+    text(g, title || '', mx + 248, ty + 50, { size: 50, color: COLORS.pink, maxW: 460, glow: COLORS.pink });
+    if (timeLeftMs != null) {
+      const low = timeLeftMs < 10_000;
+      text(g, fmtTime(timeLeftMs), mx + 248, ty + 112, { size: 64, color: low ? COLORS.red : '#fff' });
+    } else if (sub) {
+      text(g, sub, mx + 248, ty + 112, { size: 36, color: '#fff', maxW: 460 });
+    }
+    text(g, `💎 ${total.toLocaleString()} tonight`, mx + 248, ty + 152, { size: 22, color: COLORS.dim, weight: 700 });
+  }
+
+  function drawMoments(g) {
+    for (const f of floats) {
+      const k = f.age / 2.8;
+      const y = ARENA.y + ARENA.h - 80 - easeOut(k) * 520;
+      const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+      text(g, f.e.user, f.x, y, { size: 44, color: tierColor(f.e.tier), stroke: '#000', alpha: a, maxW: 480 });
+      text(g, `🎁 ${giftLine(f.e)}`, f.x, y + 46, { size: 34, color: '#fff', stroke: '#000', alpha: a, maxW: 480 });
+    }
+    for (const b of bursts) {
+      const k = b.age / 2.6;
+      const pop = 1 + 0.25 * Math.max(0, 1 - b.age * 5);
+      const a = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
+      text(g, b.e.user, b.x, b.y, { size: 64 * pop, color: tierColor(b.e.tier), stroke: '#000', glow: COLORS.pink, alpha: a, maxW: 640 });
+      text(g, `${giftLine(b.e)}  💎${b.e.value}`, b.x, b.y + 62, { size: 40, color: COLORS.gold, stroke: '#000', alpha: a, maxW: 640 });
+    }
+  }
+
+  function drawCracks(g) {
+    if (!cracks.lines || cracks.age > 6) return;
+    const a = cracks.age < 4.5 ? 1 : 1 - (cracks.age - 4.5) / 1.5;
+    g.save();
+    g.globalAlpha = a;
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.shadowColor = '#fff';
+    g.shadowBlur = 12;
+    g.lineWidth = 5;
+    for (const pts of cracks.lines) {
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (const [x, y] of pts.slice(1)) g.lineTo(x, y);
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  function drawSpot(g) {
+    drawCracks(g);
+    if (!spot) return;
+    const k = spot.age / spot.life;
+    const enter = easeOut(spot.age / 260);
+    const out = k > 0.88 ? (1 - k) / 0.12 : 1;
+    const a = Math.min(enter, out);
+    const cy = ARENA.y + ARENA.h * 0.42;
+    const full = spot.kind === 'break' || spot.kind === 'vip' || spot.kind === 'dethrone';
+    g.save();
+    g.globalAlpha = a * (full ? 0.82 : 0.6);
+    g.fillStyle = spot.kind === 'break' ? '#2a0010' : '#05040c';
+    g.fillRect(0, full ? 0 : cy - 330, W, full ? H : 660);
+    g.restore();
+    g.save();
+    g.globalAlpha = a;
+    const scale = 0.7 + 0.3 * enter;
+    g.translate(W / 2, cy);
+    g.scale(scale, scale);
+    g.translate(-W / 2, -cy);
+    const pulse = 1 + 0.04 * Math.sin(t * 12);
+    const e = spot.e || {};
+    const name = (u, y, size = 120) =>
+      text(g, u, W / 2, y, { size: size * pulse, color: tierColor(e.tier), stroke: '#000', glow: tierColor(e.tier), maxW: 1000 });
+
+    switch (spot.kind) {
+      case 'big':
+        text(g, '🎁 MEGA GIFT 🎁', W / 2, cy - 200, { size: 64, color: COLORS.gold, glow: COLORS.gold });
+        name(e.user, cy - 50);
+        text(g, giftLine(e), W / 2, cy + 80, { size: 66, color: '#fff', stroke: '#000', maxW: 980 });
+        text(g, `💎 ${e.value.toLocaleString()}`, W / 2, cy + 175, { size: 72, color: COLORS.cyan, glow: COLORS.cyan });
+        break;
+      case 'break':
+        text(g, '💥 COLIN IS BROKEN 💥', W / 2, cy - 260, { size: 84 * pulse, color: COLORS.red, stroke: '#000', glow: COLORS.red, maxW: 1020 });
+        text(g, 'BROKEN BY', W / 2, cy - 140, { size: 50, color: '#fff' });
+        name(e.user, cy - 20, 140);
+        text(g, giftLine(e), W / 2, cy + 120, { size: 64, color: '#fff', stroke: '#000', maxW: 980 });
+        text(g, `💎 ${e.value.toLocaleString()}`, W / 2, cy + 220, { size: 84, color: COLORS.gold, glow: COLORS.gold });
+        if (e.tier) text(g, `${e.tier.toUpperCase()} · ${(e.lifetime || 0).toLocaleString()} lifetime`, W / 2, cy + 320, { size: 40, color: tierColor(e.tier) });
+        break;
+      case 'dethrone':
+        drawCrown(g, W / 2, cy - 260, 180);
+        text(g, 'THE THRONE HAS BEEN STOLEN', W / 2, cy - 110, { size: 56, color: COLORS.gold, maxW: 1000 });
+        name(spot.to, cy + 10, 130);
+        text(g, `knocked ${spot.from} off the throne`, W / 2, cy + 130, { size: 48, color: '#fff', stroke: '#000', maxW: 980 });
+        text(g, `💎 ${(e.throne?.diamonds ?? 0).toLocaleString()} tonight — who's next?`, W / 2, cy + 220, { size: 42, color: COLORS.cyan, maxW: 980 });
+        break;
+      case 'crowned':
+        drawCrown(g, W / 2, cy - 160, 130);
+        text(g, 'FIRST KING OF THE NIGHT', W / 2, cy - 40, { size: 52, color: COLORS.gold });
+        name(e.user, cy + 70, 100);
+        break;
+      case 'vip': {
+        // Red carpet: a gold-edged red band across the screen.
+        g.fillStyle = '#7a0019';
+        g.fillRect(0, cy - 200, W, 400);
+        g.fillStyle = COLORS.gold;
+        g.fillRect(0, cy - 210, W, 10);
+        g.fillRect(0, cy + 200, W, 10);
+        text(g, `✨ ${String(spot.tier || '').toUpperCase()} ✨`, W / 2, cy - 120, { size: 70, color: tierColor(spot.tier), glow: tierColor(spot.tier) });
+        name(e.user, cy, 130);
+        text(g, 'HAS ENTERED', W / 2, cy + 120, { size: 60, color: '#fff' });
+        text(g, `💎 ${(e.lifetime || 0).toLocaleString()} lifetime`, W / 2, cy + 290, { size: 44, color: COLORS.gold });
+        break;
+      }
+      case 'tierUp':
+        text(g, 'LEVEL UP', W / 2, cy - 170, { size: 64, color: '#fff', glow: tierColor(spot.tier) });
+        name(e.user, cy - 40);
+        text(g, `is now a ${String(spot.tier).toUpperCase()}`, W / 2, cy + 90, { size: 76, color: tierColor(spot.tier), glow: tierColor(spot.tier) });
+        text(g, `💎 ${(e.lifetime || 0).toLocaleString()} lifetime`, W / 2, cy + 190, { size: 44, color: COLORS.dim });
+        break;
+      case 'banner':
+        text(g, spot.title, W / 2, cy - 50, { size: 110 * pulse, color: spot.color, stroke: '#000', glow: spot.color, maxW: 1000 });
+        if (spot.sub) text(g, spot.sub, W / 2, cy + 80, { size: 52, color: '#fff', maxW: 1000 });
+        break;
+    }
+    g.restore();
+  }
+
+  function drawBottom(g, { showHook }) {
+    // Hook banner: the cheapest way to play, shown when no one has gifted for a while.
+    const idle = performance.now() - lastGiftAt > HOOK_AFTER_MS;
+    if (showHook && idle && hookText) {
+      const p = 0.5 + 0.5 * Math.sin(t * 5);
+      panel(g, 30, 1370, W - 60, 100, { fill: `rgba(255,45,149,${0.55 + 0.3 * p})`, border: '#fff', lw: 4 });
+      text(g, hookText, W / 2, 1420, { size: 50, color: '#fff', stroke: '#000', maxW: W - 110 });
+    }
+    // Chat
+    const cx = 24;
+    const cw = 640;
+    panel(g, cx, 1490, cw, 400, { fill: 'rgba(10,8,24,0.6)' });
+    let y = 1490 + 400 - 34;
+    g.textBaseline = 'middle';
+    for (let i = chats.length - 1; i >= 0 && y > 1510; i--) {
+      const c = chats[i];
+      g.font = font(30);
+      const handle = ellipsize(g, c.user, 260);
+      const hw = g.measureText(handle).width;
+      g.textAlign = 'left';
+      g.fillStyle = tierColor(c.tier);
+      g.fillText(handle, cx + 22, y);
+      g.font = font(30, 600);
+      g.fillStyle = '#fff';
+      g.fillText(ellipsize(g, c.text, cw - 60 - hw), cx + 34 + hw, y);
+      y -= 47;
+    }
+    // Camera frame: put the LIVE Studio camera source here.
+    g.save();
+    g.strokeStyle = COLORS.pink;
+    g.shadowColor = COLORS.pink;
+    g.shadowBlur = 18;
+    g.lineWidth = 6;
+    g.beginPath();
+    g.roundRect(CAM.x, CAM.y, CAM.w, CAM.h, 26);
+    g.stroke();
+    g.restore();
+    text(g, 'COLIN CAM', CAM.x + CAM.w / 2, CAM.y + CAM.h - 26, { size: 24, color: 'rgba(255,255,255,0.35)' });
+  }
+
+  return {
+    onEvent,
+    banner,
+    update,
+    drawHud,
+    drawMoments,
+    drawSpot,
+    drawBottom,
+    setHook: (s) => (hookText = s || ''),
+    king: () => throne,
+    get spotActive() {
+      return !!spot;
+    },
+    restore(state) {
+      total = state.total || 0;
+      throne = state.throne || null;
+      chats.length = 0;
+      for (const c of state.chats || []) chats.push(c);
+    },
+    /** Pretend a gift just happened (round start) so the hook waits a bit. */
+    touch() {
+      lastGiftAt = performance.now();
+    },
+  };
+}
