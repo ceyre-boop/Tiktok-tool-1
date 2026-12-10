@@ -31,6 +31,8 @@ Example output:
 
 ## Chat vs Colin (the game screen)
 
+Before a stream, follow **[CHECKLIST.md](CHECKLIST.md)**.
+
 `npm start` also serves the game at **http://localhost:4370** (only on this computer). It is a portrait 9:16 game show: Colin plays with the keyboard and chat plays with taps, chat and gifts.
 
 - **Start:** open it in Chrome and click once. The click turns on the voice, because Chrome only speaks after a click.
