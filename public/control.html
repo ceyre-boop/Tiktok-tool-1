@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>stream-engine control</title>
+  <style>
+    body { font: 16px -apple-system, system-ui, sans-serif; background: #111; color: #eee; max-width: 420px; margin: 32px auto; padding: 0 16px; }
+    label { display: block; margin: 14px 0 4px; color: #aaa; }
+    input { width: 100%; padding: 10px; font-size: 18px; background: #222; color: #fff; border: 1px solid #444; border-radius: 8px; }
+    .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    button { padding: 10px 14px; font-size: 16px; border: 0; border-radius: 8px; background: #ff2d95; color: #fff; cursor: pointer; }
+    button.alt { background: #333; }
+    #msg { margin-top: 14px; color: #8f8; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <h2>Overlay control</h2>
+  <form id="f">
+    <label for="text">Goal line</label>
+    <input id="text" maxlength="120" autocomplete="off">
+    <div class="row">
+      <button type="submit">Set goal text</button>
+    </div>
+  </form>
+  <label>Countdown</label>
+  <div class="row">
+    <button class="alt" data-min="1">1 min</button>
+    <button class="alt" data-min="3">3 min</button>
+    <button class="alt" data-min="5">5 min</button>
+    <button class="alt" data-min="10">10 min</button>
+    <button class="alt" data-min="0">Hide timer</button>
+  </div>
+  <div id="msg"></div>
+  <script>
+    const msg = (t) => (document.getElementById('msg').textContent = t);
+    const post = (body) =>
+      fetch('/api/goal', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        .then((r) => (r.ok ? msg('Updated') : r.json().then((j) => msg(j.error || 'Failed'))))
+        .catch(() => msg('Server not running'));
+    fetch('/api/state').then((r) => r.json()).then((s) => (document.getElementById('text').value = s.goal.text));
+    document.getElementById('f').onsubmit = (e) => { e.preventDefault(); post({ text: document.getElementById('text').value }); };
+    document.querySelectorAll('[data-min]').forEach((b) => (b.onclick = () => post({ minutes: Number(b.dataset.min) })));
+  </script>
+</body>
+</html>
