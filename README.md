@@ -1,6 +1,6 @@
 # stream-engine
 
-Listens to a TikTok LIVE and logs every chat, gift, like, follow and join to the console with a timestamp. This is the event feed the on-stream tool will be built on.
+Listens to a TikTok LIVE and logs every chat, gift, like, follow and join to the console with a timestamp. It also serves the "Chat vs Colin" game screen that turns those events into a game show.
 
 ## Running it against a live stream
 
@@ -29,13 +29,43 @@ Example output:
 [2026-12-10T03:41:40.000Z] FOLLOW  @viewer5 followed
 ```
 
-## The overlay page
+## Chat vs Colin (the game screen)
 
-`npm start` also serves a full-screen overlay at **http://localhost:4370** (only on this computer). Put it in LIVE Studio as a link/browser source, or capture the browser window.
+`npm start` also serves the game at **http://localhost:4370** (only on this computer). It is a portrait 9:16 game show: Colin plays with the keyboard and chat plays with taps, chat and gifts.
 
-- Goal line with a countdown, the session's diamond total, gift reactions (small float under 10 diamonds, burst for 10–99, full-screen takeover for 100+; combos update one reaction), a background pulse that speeds up with taps, and the last 10 chats.
-- **http://localhost:4370/control.html** sets the goal text and starts a 1/3/5/10-minute countdown. Open it on the same computer during the stream.
-- Settings (env vars): `GOAL_TEXT` (starting goal text), `GOAL_MINUTES` (start a countdown right away), `PORT` (default 4370).
+- **Start:** open it in Chrome and click once. The click turns on the voice, because Chrome only speaks after a click.
+- **LIVE Studio:** add a **Window capture** of that Chrome window. A link source can't take your keyboard.
+- **Keys:** the arrow keys or WASD move, and Space shoots.
+- **Control page:** **http://localhost:4370/control.html** has Next game, start a game, battle mode on/off, voice on/off, pause, and a table of diamonds per minute for each game.
+
+### Games (one round is about 2–3 minutes; chat votes the next one)
+
+| Game | Colin | Chat |
+|---|---|---|
+| DODGE | dodges with the arrows | Taps drop pebbles that BONK him and slow him down. Gifts drop rocks with the gifter's name on them, and they cost a life. A ❤️ gift drops a shield. |
+| BOSS FIGHT | shoots with Space | The round's top gifter *is* the boss. Gifts heal it and fire at Colin, and taps chip it. |
+| TUG OF WAR | cheers a side | Type 1 = PINK or 2 = BLUE. Taps pull small and gifts pull big. |
+| BREAK COLIN | sits in the danger chair | Gifts fill a meter that cracks the screen. At 100% it shatters and the top gifter picks Colin's dare. |
+| CHAT VOTE | reads the options | Type 1/2/3. If chat won, they pick his punishment; otherwise they pick the next game. The king's vote counts x3. |
+| BATTLE (control page) | fights the TikTok battle | The game pauses. Every gift gets a shoutout and a Battle MVP board, and the MVP is crowned at the end. |
+
+### On every screen
+
+- **Gift moments:**
+  - Small gifts float up with the @name.
+  - 10–99 diamonds get a burst.
+  - 100+ get a full-screen card.
+  - 500+ **breaks Colin**, wherever he is in the game.
+- **Throne:** the top gifter tonight wears the crown. Out-gifting them plays a "THRONE STOLEN" scene.
+- **VIP memory:** lifetime diamonds per gifter are kept in `data/gifters.json`. The tiers are Fan 1+, Supporter 100+, Hero 1,000+ and Legend 10,000+. A Hero or Legend who joins gets a personal entrance.
+- **Hook banner:** when nothing has happened for about 20s, a banner tells new viewers the cheapest way to play.
+- **Voice:** the browser's built-in voice, which is free and offline.
+  - It speaks only for big moments: round starts and results, 100+ gifts, breaks, VIP entrances, throne steals, votes and battle shoutouts.
+  - Small gifts, follows and chat are on screen only.
+  - For a nicer voice, download a "Premium" English voice in macOS System Settings → Accessibility → Spoken Content. The page picks it automatically.
+- **Stats:** every round is appended to `data/rounds.jsonl`. The control page turns those rounds into the per-game table.
+
+No gift ever buys a random chance at a prize. Every gift has a sure, visible result, which keeps the stream clear of TikTok's gambling rules.
 
 ### Trying it without being live
 
@@ -43,13 +73,12 @@ Example output:
 npm run fake
 ```
 
-This replays a scripted stream (chats, tap bursts, Rose and Perfume combos, a Galaxy takeover) into the same page, so you can design and rehearse without going live. `FAKE_SPEED=2` plays twice as fast; `FAKE_LOOPS=1` plays it once and stops (default: loops forever).
+- This plays an endless made-up stream: 25 viewers, chats, taps, combos, a Legend who comes back, throne steals, quiet gaps for the hook banner, and so on.
+- It writes only to `data/fake/`, so your real gifter memory is never touched.
+- `FAKE_SPEED=2` plays twice as fast.
+- `FAKE_PROFILE=whale|quiet|raid` changes the mood (default `normal`).
 
-```bash
-GOAL_TEXT="Win this battle 🔥" GOAL_MINUTES=5 npm run fake
-```
-
-`npm test` runs the unit tests for gift/combo counting.
+`npm test` runs the unit tests.
 
 ### Reading gift lines
 

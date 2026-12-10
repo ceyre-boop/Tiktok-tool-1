@@ -70,6 +70,15 @@ test('non-combo gifts each count and are final', () => {
   assert.notEqual(out[0].comboId, out[1].comboId);
 });
 
+test('each gift event carries only the diamonds it adds (delta)', () => {
+  const { src, out, done } = setup();
+  src.emit(WebcastEvent.GIFT, gift(amy, doughnut, 1));
+  src.emit(WebcastEvent.GIFT, gift(amy, doughnut, 1));
+  done();
+  assert.deepEqual(out.map((e) => e.delta), [30, 30]);
+  assert.equal(out.reduce((a, e) => a + e.delta, 0), 60);
+});
+
 test('chat, like, follow and join are normalized', () => {
   const { src, out, done } = setup();
   src.emit(WebcastEvent.CHAT, { user: amy, content: ' hi ' });
@@ -79,11 +88,11 @@ test('chat, like, follow and join are normalized', () => {
   src.emit(WebcastEvent.MEMBER, { user: { nickname: 'No Handle' }, memberCount: 9 });
   done();
   assert.deepEqual(out, [
-    { type: 'chat', user: '@amy', text: 'hi' },
-    { type: 'chat', user: '@amy', text: '[emote]' },
+    { type: 'chat', user: '@amy', userId: '1', text: 'hi' },
+    { type: 'chat', user: '@amy', userId: '1', text: '[emote]' },
     { type: 'like', user: '@bob', count: 15, total: 100 },
-    { type: 'follow', user: '@bob' },
-    { type: 'join', user: 'No Handle', viewers: 9 },
+    { type: 'follow', user: '@bob', userId: '2' },
+    { type: 'join', user: 'No Handle', userId: null, viewers: 9 },
   ]);
 });
 

@@ -27,6 +27,9 @@ const who = (u) => {
   return handle ? `@${handle}` : u?.nickname || '?';
 };
 
+// TikTok's numeric user id: stable across handle changes, so lifetime gifting follows the person.
+const uid = (u) => (u?.id ?? u?.userId ?? null) === null ? null : String(u.id ?? u.userId);
+
 /**
  * Register handlers on `source` (a TikTokLiveConnection or any EventEmitter that emits
  * WebcastEvent names with the same data shapes). Each event is logged and passed to `emit`.
@@ -53,7 +56,7 @@ export function wire(source, emit = () => {}) {
     const raw = (d.content ?? d.comment ?? '').trim();
     const text = raw || (d.emotes?.length ? '[emote]' : '[empty]');
     log('CHAT', `${who(d.user)}: ${text}`);
-    emit({ type: 'chat', user: who(d.user), text });
+    emit({ type: 'chat', user: who(d.user), userId: uid(d.user), text });
   });
 
   on(WebcastEvent.GIFT, (d) => {
@@ -89,10 +92,12 @@ export function wire(source, emit = () => {}) {
     emit({
       type: 'gift',
       user: who(d.user),
+      userId: uid(d.user),
       gift: name,
       diamonds,
       count,
       value,
+      delta: newUnits * diamonds, // diamonds this event adds (a combo step adds only its new units)
       comboId,
       final: !streaking,
       total: sessionDiamonds,
@@ -108,12 +113,12 @@ export function wire(source, emit = () => {}) {
 
   on(WebcastEvent.FOLLOW, (d) => {
     log('FOLLOW', `${who(d.user)} followed`);
-    emit({ type: 'follow', user: who(d.user) });
+    emit({ type: 'follow', user: who(d.user), userId: uid(d.user) });
   });
 
   on(WebcastEvent.MEMBER, (d) => {
     log('JOIN', `${who(d.user)} joined`);
-    emit({ type: 'join', user: who(d.user), viewers: d.memberCount ?? null });
+    emit({ type: 'join', user: who(d.user), userId: uid(d.user), viewers: d.memberCount ?? null });
   });
 }
 
