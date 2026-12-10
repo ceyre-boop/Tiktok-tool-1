@@ -122,7 +122,7 @@ export default {
             pickups.push({ x: clamp(colin.x + rand(-170, 170), 80, W - 80), y: ARENA.y + 20 - i * 120, user: e.user, tier: e.tier });
           }
           if (pickups.length > 6) pickups.splice(0, pickups.length - 6);
-          ctx.fx.popText(W / 2, ARENA.y + 120, `❤️ ${e.user} sent a shield`, col, 44);
+          ctx.fx.popText(W / 2, ARENA.y + 260, `❤️ ${e.user} sent a shield`, col, 44);
           return;
         }
         const p = hazardPlan(e.delta);
@@ -143,7 +143,7 @@ export default {
         if (p.bigR) {
           add({ x: clamp(colin.x + rand(-60, 60), 100, W - 100), y: ARENA.y - p.bigR, vy: 330, r: p.bigR, label: e.user, user: e.user, tier: e.tier, big: true });
         }
-        ctx.fx.popText(W / 2, ARENA.y + 120, `☄️ ${e.user} +${e.delta}💎`, col, 46);
+        ctx.fx.popText(W / 2, ARENA.y + 260, `☄️ ${e.user} +${e.delta}💎`, col, 46);
       },
 
       onBreak(e) {

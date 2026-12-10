@@ -1,6 +1,7 @@
 // Screen effects shared by every mode: particles, floating text, screen shake, colour flash.
 
 import { text } from './draw.js';
+import { W } from './rules.js';
 
 const PALETTE = ['#ffd84a', '#ff2d95', '#22e4ff', '#ffffff', '#8b5cff'];
 const MAX_PARTICLES = 700;
@@ -76,7 +77,7 @@ export function createFx() {
       g.globalAlpha = 1;
       for (const p of pops) {
         const k = p.age / p.life;
-        text(g, p.str, p.x, p.y - k * 160, { size: p.size * (1 + 0.2 * Math.min(1, k * 6)), color: p.color, stroke: '#000', alpha: 1 - k * k, maxW: 1000 });
+        text(g, p.str, p.x, p.y - k * 160, { size: p.size * (1 + 0.2 * Math.min(1, k * 6)), color: p.color, stroke: '#000', alpha: 1 - k * k, maxW: Math.max(200, 2 * Math.min(p.x, W - p.x) - 40) });
       }
     },
     drawFlash(g, w, h) {

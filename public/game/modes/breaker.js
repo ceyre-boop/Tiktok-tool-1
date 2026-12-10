@@ -220,8 +220,8 @@ export default {
           text(g, `${Math.floor(frac * 100)}%`, cx, ARENA.y + 162, { size: 40, color: '#fff', stroke: '#000' });
           // Colin
           const shake = phase === 'play' ? frac * 10 : 0;
-          drawColin(g, cx + (Math.random() - 0.5) * shake, ARENA.y + 520 + (Math.random() - 0.5) * shake, 260, mood, t * 1000);
-          text(g, 'sitting in the DANGER CHAIR', cx, ARENA.y + 720, { size: 36, color: COLORS.dim });
+          drawColin(g, cx + (Math.random() - 0.5) * shake, ARENA.y + 490 + (Math.random() - 0.5) * shake, 260, mood, t * 1000);
+          text(g, 'sitting in the DANGER CHAIR', cx, ARENA.y + 740, { size: 36, color: COLORS.dim });
           // top contributors
           panel(g, 90, ARENA.y + 770, W - 180, 230);
           const list = top(3);

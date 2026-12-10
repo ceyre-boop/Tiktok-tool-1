@@ -109,7 +109,7 @@ export default {
         bossUser = pickBoss(board, bossUser);
         if (bossUser !== prev) ctx.fx.popText(W / 2, boss.y + 150, `${bossUser} IS THE BOSS!`, tierColor(board.get(bossUser).tier), 56);
         hp = healBoss(hp, e.delta);
-        ctx.fx.popText(boss.x, boss.y - 100, `+${e.delta * HEAL_PER_DIAMOND} HP`, COLORS.pink, 46);
+        ctx.fx.popText(boss.x, boss.y + 60, `+${e.delta * HEAL_PER_DIAMOND} HP`, COLORS.pink, 46);
         const p = attackPlan(e.delta);
         for (let i = 0; i < p.count; i++) {
           const off = p.count === 1 ? 0 : ((i / (p.count - 1)) - 0.5) * Math.min(1.6, 0.25 * p.count);

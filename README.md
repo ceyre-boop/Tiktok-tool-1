@@ -53,7 +53,7 @@ Example output:
 
 - **Gift moments:**
   - Small gifts float up with the @name.
-  - 10–99 diamonds get a burst.
+  - 10–99 diamonds get a burst in the gift lane, the strip under the game (one at a time, so they never cover the game).
   - 100+ get a full-screen card.
   - 500+ **breaks Colin**, wherever he is in the game.
 - **Throne:** the top gifter tonight wears the crown. Out-gifting them plays a "THRONE STOLEN" scene.

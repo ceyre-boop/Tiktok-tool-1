@@ -13,6 +13,13 @@ const SPOT_MS = { big: 3000, break: 4200, dethrone: 3600, vip: 4200, tierUp: 300
 const SPOT_RANK = { banner: 1, crowned: 1, big: 2, tierUp: 2, vip: 3, dethrone: 3, break: 4 };
 const MAX_SPOT_QUEUE = 4;
 const CAM = { x: 680, y: 1490, w: 370, h: 400 };
+// Medium gifts show one at a time in the gift lane, the strip between the arena and the chat,
+// so they never cover a game's own panels. The idle hook banner uses the same strip; it only
+// shows when nobody has gifted for a while, so the two never meet.
+const LANE = { x: 30, y: 1362, w: W - 60, h: 116 };
+const BURST_LIFE = 2.6; // seconds a burst stays when nothing is waiting
+const BURST_MIN = 1.3; // seconds each burst gets when others are waiting
+const BURST_QUEUE = 4;
 
 const giftLine = (e) => `${e.gift} x${e.count}`;
 
@@ -31,7 +38,7 @@ export function createLayers({ fx, voice }) {
   let hookText = '';
   const comboTop = new Map(); // comboId -> highest moment rank reached
   const floats = []; // small gifts: { e, age, x }
-  const bursts = []; // medium gifts: { e, age, x, y }
+  const bursts = []; // medium gifts: [showing, ...waiting], each { e, age }
   const spotQueue = []; // { kind, e, ... }
   let spot = null; // { kind, ..., age, life }
   let cracks = []; // break cracks drawn over everything for a while: { pts, age }
@@ -110,12 +117,16 @@ export function createLayers({ fx, voice }) {
       const i = floats.findIndex((x) => x.e.comboId === e.comboId);
       if (i >= 0) floats.splice(i, 1);
       const b = bursts.find((x) => x.e.comboId === e.comboId);
-      const x = b?.x ?? 220 + Math.random() * 640;
-      const y = b?.y ?? ARENA.y + 90 + Math.random() * 160;
-      if (b) Object.assign(b, { e, age: 0 });
-      else bursts.push({ e, age: 0, x, y });
-      if (bursts.length > 6) bursts.shift();
-      fx.burst(x, y, null, b ? 10 : 22, 800);
+      if (b) {
+        b.e = e;
+        // A growing combo re-pops while it's showing, unless others are waiting for the lane.
+        if (b === bursts[0] && bursts.length === 1) b.age = 0;
+        if (b === bursts[0]) fx.burst(W / 2, LANE.y + LANE.h / 2, null, 10, 800);
+      } else {
+        bursts.push({ e, age: 0 });
+        if (bursts.length > BURST_QUEUE + 1) bursts.splice(1, 1); // drop the oldest waiting one
+        if (bursts.length === 1) fx.burst(W / 2, LANE.y + LANE.h / 2, null, 22, 800);
+      }
       fx.flash('#fff', 0.18);
     } else {
       for (const list of [floats, bursts]) {
@@ -174,10 +185,18 @@ export function createLayers({ fx, voice }) {
 
   function update(dt) {
     t += dt;
-    for (const list of [floats, bursts]) {
-      for (let i = list.length - 1; i >= 0; i--) {
-        list[i].age += dt;
-        if (list[i].age > (list === floats ? 2.8 : 2.6)) list.splice(i, 1);
+    for (let i = floats.length - 1; i >= 0; i--) {
+      floats[i].age += dt;
+      if (floats[i].age > 2.8) floats.splice(i, 1);
+    }
+    if (bursts.length) {
+      bursts[0].age += dt;
+      if (bursts[0].age > (bursts.length > 1 ? BURST_MIN : BURST_LIFE)) {
+        bursts.shift();
+        if (bursts.length) {
+          bursts[0].age = 0;
+          fx.burst(W / 2, LANE.y + LANE.h / 2, null, 22, 800);
+        }
       }
     }
     if (spot) {
@@ -227,12 +246,18 @@ export function createLayers({ fx, voice }) {
       text(g, f.e.user, f.x, y, { size: 44, color: tierColor(f.e.tier), stroke: '#000', alpha: a, maxW: 480 });
       text(g, `🎁 ${giftLine(f.e)}`, f.x, y + 46, { size: 34, color: '#fff', stroke: '#000', alpha: a, maxW: 480 });
     }
-    for (const b of bursts) {
-      const k = b.age / 2.6;
-      const pop = 1 + 0.25 * Math.max(0, 1 - b.age * 5);
-      const a = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
-      text(g, b.e.user, b.x, b.y, { size: 64 * pop, color: tierColor(b.e.tier), stroke: '#000', glow: COLORS.pink, alpha: a, maxW: 640 });
-      text(g, `${giftLine(b.e)}  💎${b.e.value}`, b.x, b.y + 62, { size: 40, color: COLORS.gold, stroke: '#000', alpha: a, maxW: 640 });
+    const b = bursts[0];
+    if (b) {
+      const life = bursts.length > 1 ? BURST_MIN : BURST_LIFE;
+      const a = Math.min(1, b.age / 0.12, (life - b.age) / 0.25);
+      const pop = 1 + 0.12 * Math.max(0, 1 - b.age * 5);
+      const cy = LANE.y + LANE.h / 2;
+      g.save();
+      g.globalAlpha = Math.max(0, a);
+      panel(g, LANE.x, LANE.y, LANE.w, LANE.h, { fill: 'rgba(40,8,48,0.92)', border: COLORS.gold, lw: 4 });
+      g.restore();
+      text(g, b.e.user, LANE.x + 34, cy, { size: 58 * pop, align: 'left', color: tierColor(b.e.tier), stroke: '#000', glow: COLORS.pink, alpha: Math.max(0, a), maxW: 540 });
+      text(g, `🎁 ${giftLine(b.e)}  💎${b.e.value}`, LANE.x + LANE.w - 34, cy, { size: 44, align: 'right', color: COLORS.gold, stroke: '#000', alpha: Math.max(0, a), maxW: 400 });
     }
   }
 
@@ -264,7 +289,7 @@ export function createLayers({ fx, voice }) {
     const cy = ARENA.y + ARENA.h * 0.42;
     const full = spot.kind === 'break' || spot.kind === 'vip' || spot.kind === 'dethrone';
     g.save();
-    g.globalAlpha = a * (full ? 0.82 : 0.6);
+    g.globalAlpha = a * (full ? 0.92 : 0.86);
     g.fillStyle = spot.kind === 'break' ? '#2a0010' : '#05040c';
     g.fillRect(0, full ? 0 : cy - 330, W, full ? H : 660);
     g.restore();
@@ -336,7 +361,7 @@ export function createLayers({ fx, voice }) {
   function drawBottom(g, { showHook }) {
     // Hook banner: the cheapest way to play, shown when no one has gifted for a while.
     const idle = performance.now() - lastGiftAt > HOOK_AFTER_MS;
-    if (showHook && idle && hookText) {
+    if (showHook && idle && hookText && !bursts.length) {
       const p = 0.5 + 0.5 * Math.sin(t * 5);
       panel(g, 30, 1370, W - 60, 100, { fill: `rgba(255,45,149,${0.55 + 0.3 * p})`, border: '#fff', lw: 4 });
       text(g, hookText, W / 2, 1420, { size: 50, color: '#fff', stroke: '#000', maxW: W - 110 });
