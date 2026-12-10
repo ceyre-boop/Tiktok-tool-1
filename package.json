@@ -3,14 +3,18 @@
   "version": "1.0.0",
   "description": "TikTok LIVE event listener for an on-stream interactive tool",
   "scripts": {
-    "start": "node src/listen.js"
+    "start": "node src/listen.js",
+    "fake": "node test/fake-events.js",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "tiktok-live-connector": "^2.5.0"
+    "express": "^5.3.0",
+    "tiktok-live-connector": "^2.5.0",
+    "ws": "^8.23.2"
   },
   "engines": {
     "node": ">=20"
