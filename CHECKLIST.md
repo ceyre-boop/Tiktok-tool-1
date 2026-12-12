@@ -7,7 +7,7 @@
 
 ## Going live
 
-3. Start the game, even before you are live, because it waits for you: `TIKTOK_USER=<your handle> npm start`
+3. Start the game, even before you are live, because it waits for you: `TIKTOK_USER=colinandskyler npm start`
    - Leave this Terminal open for the whole stream. Gifts are logged there.
    - `OFFLINE ... Checking again in 60s` is normal until you go live.
 4. In Chrome, open **http://localhost:4370** and **click once on the game**.
@@ -19,7 +19,7 @@
    - **Camera:** put your camera source **on top of** the game, over the empty **COLIN CAM** box in the bottom right.
 7. Go LIVE in Studio.
 8. Click the game window again so it has the keyboard focus. The arrows/WASD move and Space shoots. **The keys only work while the Chrome game window is the active window.**
-9. Within a minute, the Terminal should show `connected to @<your handle>`, then CHAT / LIKE / JOIN lines. Taps should show on the game.
+9. Within a minute, the Terminal should show `connected to @colinandskyler`, then CHAT / LIKE / JOIN lines. Taps should show on the game.
 
 ## During the stream
 
