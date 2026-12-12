@@ -20,8 +20,10 @@ import rocks from './modes/rocks.js';
 import snakepit from './modes/snakepit.js';
 import roadrush from './modes/roadrush.js';
 import girder from './modes/girder.js';
+import digdeep from './modes/digdeep.js';
+import cubehop from './modes/cubehop.js';
 
-const MODES = { dodge, bugstorm, blockdrop, maze, rocks, snakepit, roadrush, girder, boss, tug, breaker, battle };
+const MODES = { dodge, bugstorm, blockdrop, maze, rocks, snakepit, roadrush, girder, digdeep, cubehop, boss, tug, breaker, battle };
 const INTRO_MS = 3500;
 const RESULT_MS = 5500;
 const VOTE_MS = 15_000;

@@ -56,7 +56,7 @@ export function winningOption(counts, fallback = 0) {
 }
 
 // ---------- round flow ----------
-export const PLAY_MODES = ['dodge', 'bugstorm', 'blockdrop', 'maze', 'rocks', 'snakepit', 'roadrush', 'girder', 'boss', 'tug', 'breaker'];
+export const PLAY_MODES = ['dodge', 'bugstorm', 'blockdrop', 'maze', 'rocks', 'snakepit', 'roadrush', 'girder', 'digdeep', 'cubehop', 'boss', 'tug', 'breaker'];
 /** The 3 modes to offer in the next-mode vote: never the one just played, least recently played
  * first (history = mode ids, oldest first), so every game comes around. */
 export function voteOptions(justPlayed, history = []) {
