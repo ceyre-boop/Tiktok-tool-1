@@ -7,7 +7,7 @@ import { createGifterBook, tierFor } from '../src/gifters.js';
 import { createSession } from '../src/session.js';
 import { modeStats, startOverlayServer } from '../src/server.js';
 import {
-  leastRecent, momentTier, parseVote, punishmentOptions, speakableChat, speakableName,
+  PLAY_MODES, leastRecent, momentTier, parseVote, punishmentOptions, speakableChat, speakableName,
   tallyVotes, voteOptions, winningOption,
 } from '../public/game/rules.js';
 
@@ -28,11 +28,14 @@ test('votes: digits at the start count, the king counts 3x, ties go to the earli
 });
 
 test('rotation: the vote never offers the game just played; least recent comes next', () => {
-  assert.deepEqual(voteOptions('dodge'), ['boss', 'tug', 'breaker']);
+  assert.deepEqual(voteOptions('dodge'), PLAY_MODES.filter((m) => m !== 'dodge').slice(0, 3));
+  // least recently played come first, so every game gets offered
+  assert.deepEqual(voteOptions('dodge', [PLAY_MODES[1], PLAY_MODES[2], 'dodge']), PLAY_MODES.filter((m) => !['dodge', PLAY_MODES[1], PLAY_MODES[2]].includes(m)).slice(0, 3));
   assert.ok(!voteOptions('tug').includes('tug'));
   assert.equal(leastRecent([]), 'dodge');
-  assert.equal(leastRecent(['dodge', 'boss', 'tug']), 'breaker');
-  assert.equal(leastRecent(['dodge', 'boss', 'tug', 'breaker', 'dodge']), 'boss');
+  assert.equal(leastRecent(['dodge', 'boss', 'tug'], ['dodge', 'boss', 'tug', 'breaker']), 'breaker');
+  assert.equal(leastRecent(['dodge', 'boss', 'tug', 'breaker', 'dodge'], ['dodge', 'boss', 'tug', 'breaker']), 'boss');
+  assert.equal(leastRecent(['dodge']), PLAY_MODES[1]);
   assert.notDeepEqual(punishmentOptions(0), punishmentOptions(1));
   assert.equal(new Set(punishmentOptions(5)).size, 3);
 });

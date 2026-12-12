@@ -13,8 +13,15 @@ import boss from './modes/boss.js';
 import tug from './modes/tug.js';
 import breaker from './modes/breaker.js';
 import battle from './modes/battle.js';
+import bugstorm from './modes/bugstorm.js';
+import blockdrop from './modes/blockdrop.js';
+import maze from './modes/maze.js';
+import rocks from './modes/rocks.js';
+import snakepit from './modes/snakepit.js';
+import roadrush from './modes/roadrush.js';
+import girder from './modes/girder.js';
 
-const MODES = { dodge, boss, tug, breaker, battle };
+const MODES = { dodge, bugstorm, blockdrop, maze, rocks, snakepit, roadrush, girder, boss, tug, breaker, battle };
 const INTRO_MS = 3500;
 const RESULT_MS = 5500;
 const VOTE_MS = 15_000;
@@ -155,7 +162,7 @@ function startVote() {
     vote = { kind: 'punish', options: punishmentOptions(punishCounter++), votes: new Map() };
     voice.say('Colin lost. Chat, pick his punishment! Type 1, 2 or 3.', 2);
   } else {
-    vote = { kind: 'mode', options: voteOptions(lastPlayed), votes: new Map() };
+    vote = { kind: 'mode', options: voteOptions(lastPlayed, history), votes: new Map() };
     voice.say('Vote for the next game! Type 1, 2 or 3 in chat.', 2);
   }
   setPhase('vote');

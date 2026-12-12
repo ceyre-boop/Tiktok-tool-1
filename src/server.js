@@ -15,7 +15,7 @@ import { createSession } from './session.js';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
 const CHAT_KEEP = 8;
-export const MODES = ['dodge', 'boss', 'tug', 'breaker', 'battle'];
+export const MODES = ['dodge', 'bugstorm', 'blockdrop', 'maze', 'rocks', 'snakepit', 'roadrush', 'girder', 'boss', 'tug', 'breaker', 'battle'];
 
 /** Per-mode totals from round summaries: what earns, what chat talks in, who wins. */
 export function modeStats(rounds) {

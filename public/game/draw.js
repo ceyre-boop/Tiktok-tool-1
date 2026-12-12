@@ -84,7 +84,7 @@ export function bar(g, x, y, w, h, frac, color, { back = 'rgba(255,255,255,0.12)
  * Colin, the player character. mood: 'ok' | 'hurt' | 'dead' | 'win' | 'scared'.
  * (x, y) is the centre; size is the body diameter.
  */
-export function drawColin(g, x, y, size, mood = 'ok', t = performance.now()) {
+export function drawColin(g, x, y, size, mood = 'ok', t = performance.now(), label = true) {
   const r = size / 2;
   const bob = mood === 'dead' ? 0 : Math.sin(t / 180) * r * 0.05;
   g.save();
@@ -145,7 +145,7 @@ export function drawColin(g, x, y, size, mood = 'ok', t = performance.now()) {
   }
   g.stroke();
   g.restore();
-  text(g, 'COLIN', x, y + r + size * 0.18, { size: Math.max(22, size * 0.22), color: '#fff', stroke: '#000' });
+  if (label) text(g, 'COLIN', x, y + r + size * 0.18, { size: Math.max(22, size * 0.22), color: '#fff', stroke: '#000' });
 }
 
 /** A crown, centred on (x, y). */

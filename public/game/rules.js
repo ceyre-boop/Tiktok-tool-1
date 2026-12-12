@@ -56,10 +56,15 @@ export function winningOption(counts, fallback = 0) {
 }
 
 // ---------- round flow ----------
-export const PLAY_MODES = ['dodge', 'boss', 'tug', 'breaker'];
-/** The modes to offer in the next-mode vote: every play mode except the one just played. */
-export function voteOptions(justPlayed) {
-  return PLAY_MODES.filter((m) => m !== justPlayed).slice(0, 3);
+export const PLAY_MODES = ['dodge', 'bugstorm', 'blockdrop', 'maze', 'rocks', 'snakepit', 'roadrush', 'girder', 'boss', 'tug', 'breaker'];
+/** The 3 modes to offer in the next-mode vote: never the one just played, least recently played
+ * first (history = mode ids, oldest first), so every game comes around. */
+export function voteOptions(justPlayed, history = []) {
+  return PLAY_MODES.filter((m) => m !== justPlayed)
+    .map((m, i) => ({ m, i, at: history.lastIndexOf(m) }))
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+    .slice(0, 3)
+    .map((o) => o.m);
 }
 /** Least recently played mode (history = mode ids, oldest first). */
 export function leastRecent(history, modes = PLAY_MODES) {
