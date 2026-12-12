@@ -44,7 +44,7 @@ Before a stream, follow **[CHECKLIST.md](CHECKLIST.md)**.
 
 | Game | Colin | Chat |
 |---|---|---|
-| DODGE | dodges with the arrows | Taps drop pebbles that BONK him and slow him down. Gifts drop rocks with the gifter's name on them, and they cost a life. A ❤️ gift drops a shield. |
+| SPACE DODGE | flies a retro ship with the arrows and shoots with Space | Gifts launch enemy ships with the gifter's name that swoop at him (bigger gifts = tougher ships), and a hit costs a life. 100+ launches a mothership that fires at him. Taps send space junk that slows him. A ❤️ gift drops a shield. |
 | BOSS FIGHT | shoots with Space | The round's top gifter *is* the boss. Gifts heal it and fire at Colin, and taps chip it. |
 | TUG OF WAR | cheers a side | Type 1 = PINK or 2 = BLUE. Taps pull small and gifts pull big. |
 | BREAK COLIN | sits in the danger chair | Gifts fill a meter that cracks the screen. At 100% it shatters and the top gifter picks Colin's dare. |
