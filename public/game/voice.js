@@ -11,11 +11,12 @@ const CHAT_GAP_MS = 3500;
 const MAX_QUEUE = 4;
 const REPEAT_MS = 20_000; // the same line twice within 20s is dropped
 const READ_CHAT = false;
+const VOICE_ON = false; // Colin, 2026-12-11: no audio, ever. The game never speaks.
 const STALE_MS = 6000;
 
 export function createVoice() {
   const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
-  let enabled = true;
+  let enabled = VOICE_ON;
   let unlocked = false; // Chrome only speaks after one click on the page
   let current = null; // { prio }
   const queue = []; // { text, prio, rate, pitch }
@@ -121,7 +122,7 @@ export function createVoice() {
       next();
     },
     setEnabled(on) {
-      enabled = !!on;
+      enabled = VOICE_ON && !!on;
       if (!enabled) {
         queue.length = 0;
         current = null;

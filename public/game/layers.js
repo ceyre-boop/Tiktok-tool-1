@@ -36,6 +36,7 @@ export function createLayers({ fx, voice }) {
   let total = 0;
   let lastGiftAt = performance.now();
   let hookText = '';
+  let rules = []; // the current game's how-to lines, shown in the lane while playing
   const comboTop = new Map(); // comboId -> highest moment rank reached
   const floats = []; // small gifts: { e, age, x }
   const bursts = []; // medium gifts: [showing, ...waiting], each { e, age }
@@ -358,10 +359,16 @@ export function createLayers({ fx, voice }) {
     g.restore();
   }
 
-  function drawBottom(g, { showHook }) {
-    // Hook banner: the cheapest way to play, shown when no one has gifted for a while.
+  function drawBottom(g, { showHook, showRules }) {
+    // Rules strip: while a game is on, the lane shows its rules one line at a time (a gift burst covers it briefly).
     const idle = performance.now() - lastGiftAt > HOOK_AFTER_MS;
-    if (showHook && idle && hookText && !bursts.length) {
+    if (showRules && rules.length && !bursts.length) {
+      const i = Math.floor(t / 4) % rules.length;
+      panel(g, LANE.x, LANE.y, LANE.w, LANE.h, { fill: 'rgba(10,8,24,0.88)', border: COLORS.pink, lw: 4 });
+      text(g, `HOW TO PLAY  ${i + 1}/${rules.length}`, W / 2, LANE.y + 26, { size: 24, color: COLORS.pink, weight: 700 });
+      text(g, rules[i], W / 2, LANE.y + 72, { size: 46, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
+    } else if (showHook && idle && hookText && !bursts.length) {
+      // Hook banner: the cheapest way to play, shown when no one has gifted for a while.
       const p = 0.5 + 0.5 * Math.sin(t * 5);
       panel(g, 30, 1370, W - 60, 100, { fill: `rgba(255,45,149,${0.55 + 0.3 * p})`, border: '#fff', lw: 4 });
       text(g, hookText, W / 2, 1420, { size: 50, color: '#fff', stroke: '#000', maxW: W - 110 });
@@ -407,6 +414,7 @@ export function createLayers({ fx, voice }) {
     drawSpot,
     drawBottom,
     setHook: (s) => (hookText = s || ''),
+    setRules: (lines) => (rules = Array.isArray(lines) ? lines : []),
     king: () => throne,
     get spotActive() {
       return !!spot;

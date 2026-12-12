@@ -99,6 +99,7 @@ function startMode(id) {
   result = null;
   round = { roundId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, mode: id, startedAt: performance.now(), diamonds: 0, gifters: new Map(), chats: 0, likes: 0 };
   layers.setHook(mode.hook);
+  layers.setRules(mode.howTo);
   layers.touch();
   setPhase('intro');
   voice.say(id === 'battle' ? 'Battle mode! Every gift gets a shoutout!' : `Next game: ${mode.title}!`, 2);
@@ -419,7 +420,6 @@ function drawIdle() {
   text(g, 'COLIN', W / 2, 880, { size: 200 * p, color: COLORS.gold, glow: COLORS.gold });
   drawColin(g, W / 2, 1160, 220, 'scared');
   text(g, 'Click or press any key to start', W / 2, 1460, { size: 56, color: '#fff' });
-  text(g, '(turns on the voice)', W / 2, 1530, { size: 40, color: COLORS.dim });
 }
 
 let last = performance.now();
@@ -465,7 +465,7 @@ function drawFrame(now) {
   const hudTitle = phase === 'vote' ? 'CHAT VOTE' : phase === 'punish' ? 'PUNISHMENT' : mode?.title || 'CHAT vs COLIN';
   const hudSub = phase === 'intro' ? 'get ready' : phase === 'vote' ? `${Math.ceil(Math.max(0, VOTE_MS - sinceMs()) / 1000)}s left` : mode?.id === 'battle' ? 'shoutouts on' : '';
   layers.drawHud(g, { title: hudTitle, timeLeftMs, sub: hudSub });
-  layers.drawBottom(g, { showHook: phase === 'play' || phase === 'intro' });
+  layers.drawBottom(g, { showHook: phase === 'play' || phase === 'intro', showRules: phase === 'play' });
   layers.drawSpot(g);
   g.restore();
   fx.drawFlash(g, W, H);

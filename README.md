@@ -35,10 +35,10 @@ Before a stream, follow **[CHECKLIST.md](CHECKLIST.md)**.
 
 `npm start` also serves the game at **http://localhost:4370** (only on this computer). It is a portrait 9:16 game show: Colin plays with the keyboard and chat plays with taps, chat and gifts.
 
-- **Start:** open it in Chrome and click once. The click turns on the voice, because Chrome only speaks after a click.
+- **Start:** open it in Chrome and click once.
 - **LIVE Studio:** add a **Window capture** of that Chrome window. A link source can't take your keyboard.
 - **Keys:** the arrow keys or WASD move, and Space shoots.
-- **Control page:** **http://localhost:4370/control.html** has Next game, start a game, battle mode on/off, voice on/off, pause, and a table of diamonds per minute for each game.
+- **Control page:** **http://localhost:4370/control.html** has Next game, start a game, battle mode on/off, pause, and a table of diamonds per minute for each game.
 
 ### Games (one round is about 2–3 minutes; chat votes the next one)
 
@@ -61,10 +61,8 @@ Before a stream, follow **[CHECKLIST.md](CHECKLIST.md)**.
 - **Throne:** the top gifter tonight wears the crown. Out-gifting them plays a "THRONE STOLEN" scene.
 - **VIP memory:** lifetime diamonds per gifter are kept in `data/gifters.json`. The tiers are Fan 1+, Supporter 100+, Hero 1,000+ and Legend 10,000+. A Hero or Legend who joins gets a personal entrance.
 - **Hook banner:** when nothing has happened for about 20s, a banner tells new viewers the cheapest way to play.
-- **Voice:** the browser's built-in voice, which is free and offline.
-  - It speaks only for big moments: round starts and results, 100+ gifts, breaks, VIP entrances, throne steals, votes and battle shoutouts.
-  - Small gifts, follows and chat are on screen only.
-  - For a nicer voice, download a "Premium" English voice in macOS System Settings → Accessibility → Spoken Content. The page picks it automatically.
+- **Voice:** off for good (Colin's call, 2026-12-11). The game makes no sound. `VOICE_ON` in `public/game/voice.js` brings it back.
+- **Rules on screen:** while a game is on, the strip under the game shows its rules one line at a time.
 - **Stats:** every round is appended to `data/rounds.jsonl`. The control page turns those rounds into the per-game table.
 
 No gift ever buys a random chance at a prize. Every gift has a sure, visible result, which keeps the stream clear of TikTok's gambling rules.
