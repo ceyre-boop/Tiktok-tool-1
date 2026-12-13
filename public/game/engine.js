@@ -237,6 +237,7 @@ function handle(msg) {
     case 'state':
       layers.restore(msg);
       paused = !!msg.control?.paused;
+      layers.setCam(msg.control?.camSmall ? 'small' : 'big');
       voice.setEnabled(msg.control?.voice !== false);
       if (msg.control?.battle && phase !== 'idle') setBattle(true);
       else battleOn = !!msg.control?.battle;
@@ -259,6 +260,7 @@ function handle(msg) {
 
 function onControl({ action, value }) {
   if (action === 'voice') return voice.setEnabled(value);
+  if (action === 'camSmall') return layers.setCam(value ? 'small' : 'big');
   if (action === 'pause') return void (paused = value);
   if (phase === 'idle') {
     if (action === 'battle') battleOn = value;

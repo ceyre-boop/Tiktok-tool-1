@@ -50,6 +50,7 @@
     <button id="battle" data-toggle="battle">⚔️ Battle mode</button>
     <button id="voice" data-toggle="voice">🔊 Voice</button>
     <button id="pause" data-toggle="pause">⏸ Pause</button>
+    <button id="camSmall" data-toggle="camSmall">📷 Small cam</button>
   </div>
   <div id="msg"></div>
 
@@ -67,6 +68,7 @@
       $('battle').classList.toggle('on', control.battle);
       $('voice').classList.toggle('on', control.voice);
       $('pause').classList.toggle('on', control.paused);
+      $('camSmall').classList.toggle('on', control.camSmall);
     };
     const post = (body) =>
       fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

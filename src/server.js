@@ -75,7 +75,7 @@ export function startOverlayServer({
     chats: [],
     throne: null,
     top: [],
-    control: { battle: false, voice: true, paused: false },
+    control: { battle: false, voice: true, paused: false, camSmall: false },
   };
 
   const app = express();
@@ -93,7 +93,7 @@ export function startOverlayServer({
   app.post('/api/control', (req, res) => {
     const { action, value } = req.body || {};
     if (action === 'mode' && !MODES.includes(value)) return res.status(400).json({ error: 'unknown mode' });
-    if (['battle', 'voice', 'pause'].includes(action)) {
+    if (['battle', 'voice', 'pause', 'camSmall'].includes(action)) {
       if (typeof value !== 'boolean') return res.status(400).json({ error: `${action} needs true or false` });
       state.control[action === 'pause' ? 'paused' : action] = value;
     } else if (!['next', 'mode'].includes(action)) {

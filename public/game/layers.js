@@ -12,11 +12,27 @@ const HOOK_AFTER_MS = 20_000;
 const SPOT_MS = { big: 3000, break: 4200, dethrone: 3600, vip: 4200, tierUp: 3000, crowned: 2600, banner: 3200 };
 const SPOT_RANK = { banner: 1, crowned: 1, big: 2, tierUp: 2, vip: 3, dethrone: 3, break: 4 };
 const MAX_SPOT_QUEUE = 4;
-const CAM = { x: 680, y: 1490, w: 370, h: 400 };
+// Colin's LIVE Studio camera, flush in the bottom-right corner. LIVE Studio only allows these two
+// sizes (measured with its guides on the 1080x1920 canvas); the control page picks one.
+export const CAM_SIZES = {
+  big: { x: 774, y: 1363, w: W - 774, h: H - 1363 },
+  small: { x: 841, y: 1483, w: W - 841, h: H - 1483 },
+};
+let CAM = CAM_SIZES.big;
 // Medium gifts show one at a time in the gift lane, the strip between the arena and the chat,
 // so they never cover a game's own panels. The idle hook banner uses the same strip; it only
 // shows when nobody has gifted for a while, so the two never meet.
-const LANE = { x: 30, y: 1362, w: W - 60, h: 116 };
+const LANE_FULL = { x: 30, y: 1362, w: W - 60, h: 116 };
+let LANE = LANE_FULL;
+/** The lane stops short of the camera when the big camera reaches up into it. */
+export function laneFor(cam) {
+  if (cam.y >= LANE_FULL.y + LANE_FULL.h) return LANE_FULL;
+  return { ...LANE_FULL, w: cam.x - 16 - LANE_FULL.x };
+}
+function setCam(size) {
+  CAM = CAM_SIZES[size] || CAM_SIZES.big;
+  LANE = laneFor(CAM);
+}
 const BURST_LIFE = 2.6; // seconds a burst stays when nothing is waiting
 const BURST_MIN = 1.3; // seconds each burst gets when others are waiting
 const BURST_QUEUE = 4;
@@ -122,11 +138,11 @@ export function createLayers({ fx, voice }) {
         b.e = e;
         // A growing combo re-pops while it's showing, unless others are waiting for the lane.
         if (b === bursts[0] && bursts.length === 1) b.age = 0;
-        if (b === bursts[0]) fx.burst(W / 2, LANE.y + LANE.h / 2, null, 10, 800);
+        if (b === bursts[0]) fx.burst(LANE.x + LANE.w / 2, LANE.y + LANE.h / 2, null, 10, 800);
       } else {
         bursts.push({ e, age: 0 });
         if (bursts.length > BURST_QUEUE + 1) bursts.splice(1, 1); // drop the oldest waiting one
-        if (bursts.length === 1) fx.burst(W / 2, LANE.y + LANE.h / 2, null, 22, 800);
+        if (bursts.length === 1) fx.burst(LANE.x + LANE.w / 2, LANE.y + LANE.h / 2, null, 22, 800);
       }
       fx.flash('#fff', 0.18);
     } else {
@@ -196,7 +212,7 @@ export function createLayers({ fx, voice }) {
         bursts.shift();
         if (bursts.length) {
           bursts[0].age = 0;
-          fx.burst(W / 2, LANE.y + LANE.h / 2, null, 22, 800);
+          fx.burst(LANE.x + LANE.w / 2, LANE.y + LANE.h / 2, null, 22, 800);
         }
       }
     }
@@ -253,12 +269,14 @@ export function createLayers({ fx, voice }) {
       const a = Math.min(1, b.age / 0.12, (life - b.age) / 0.25);
       const pop = 1 + 0.12 * Math.max(0, 1 - b.age * 5);
       const cy = LANE.y + LANE.h / 2;
+      const giftW = Math.min(400, LANE.w * 0.4);
+      const userW = Math.min(540, LANE.w - 88 - giftW);
       g.save();
       g.globalAlpha = Math.max(0, a);
       panel(g, LANE.x, LANE.y, LANE.w, LANE.h, { fill: 'rgba(40,8,48,0.92)', border: COLORS.gold, lw: 4 });
       g.restore();
-      text(g, b.e.user, LANE.x + 34, cy, { size: 58 * pop, align: 'left', color: tierColor(b.e.tier), stroke: '#000', glow: COLORS.pink, alpha: Math.max(0, a), maxW: 540 });
-      text(g, `🎁 ${giftLine(b.e)}  💎${b.e.value}`, LANE.x + LANE.w - 34, cy, { size: 44, align: 'right', color: COLORS.gold, stroke: '#000', alpha: Math.max(0, a), maxW: 400 });
+      text(g, b.e.user, LANE.x + 34, cy, { size: 58 * pop, align: 'left', color: tierColor(b.e.tier), stroke: '#000', glow: COLORS.pink, alpha: Math.max(0, a), maxW: userW });
+      text(g, `🎁 ${giftLine(b.e)}  💎${b.e.value}`, LANE.x + LANE.w - 34, cy, { size: 44, align: 'right', color: COLORS.gold, stroke: '#000', alpha: Math.max(0, a), maxW: giftW });
     }
   }
 
@@ -365,17 +383,17 @@ export function createLayers({ fx, voice }) {
     if (showRules && rules.length && !bursts.length) {
       const i = Math.floor(t / 4) % rules.length;
       panel(g, LANE.x, LANE.y, LANE.w, LANE.h, { fill: 'rgba(10,8,24,0.88)', border: COLORS.pink, lw: 4 });
-      text(g, `HOW TO PLAY  ${i + 1}/${rules.length}`, W / 2, LANE.y + 26, { size: 24, color: COLORS.pink, weight: 700 });
-      text(g, rules[i], W / 2, LANE.y + 72, { size: 46, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
+      text(g, `HOW TO PLAY  ${i + 1}/${rules.length}`, LANE.x + LANE.w / 2, LANE.y + 26, { size: 24, color: COLORS.pink, weight: 700 });
+      text(g, rules[i], LANE.x + LANE.w / 2, LANE.y + 72, { size: 46, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
     } else if (showHook && idle && hookText && !bursts.length) {
       // Hook banner: the cheapest way to play, shown when no one has gifted for a while.
       const p = 0.5 + 0.5 * Math.sin(t * 5);
-      panel(g, 30, 1370, W - 60, 100, { fill: `rgba(255,45,149,${0.55 + 0.3 * p})`, border: '#fff', lw: 4 });
-      text(g, hookText, W / 2, 1420, { size: 50, color: '#fff', stroke: '#000', maxW: W - 110 });
+      panel(g, LANE.x, 1370, LANE.w, 100, { fill: `rgba(255,45,149,${0.55 + 0.3 * p})`, border: '#fff', lw: 4 });
+      text(g, hookText, LANE.x + LANE.w / 2, 1420, { size: 50, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
     }
     // Chat
     const cx = 24;
-    const cw = 640;
+    const cw = CAM.x - cx - 18;
     panel(g, cx, 1490, cw, 400, { fill: 'rgba(10,8,24,0.6)' });
     let y = 1490 + 400 - 34;
     g.textBaseline = 'middle';
@@ -413,6 +431,7 @@ export function createLayers({ fx, voice }) {
     drawMoments,
     drawSpot,
     drawBottom,
+    setCam,
     setHook: (s) => (hookText = s || ''),
     setRules: (lines) => (rules = Array.isArray(lines) ? lines : []),
     king: () => throne,

@@ -123,6 +123,7 @@ test('server: control, round and stats endpoints', async () => {
     const ctl = await (await post('/api/control', { action: 'pause', value: true })).json();
     assert.equal(ctl.paused, true);
     assert.equal((await (await fetch(`${base}/api/state`)).json()).control.paused, true);
+    assert.equal((await (await post('/api/control', { action: 'camSmall', value: true })).json()).camSmall, true);
 
     const round = { roundId: 'r1', mode: 'tug', ms: 60_000, diamonds: 42, gifters: 3, chats: 10, likes: 50, winner: 'chat' };
     assert.equal((await post('/api/round', round)).status, 200);
@@ -175,4 +176,16 @@ test('colinForm: recent wins set the difficulty level', async () => {
   assert.equal(colinForm([R('chat'), R('chat'), R('chat')]).level, 0);
   const ten = [...Array(12).fill(R('chat')), ...Array(8).fill(R('colin')), R('chat'), R('chat')];
   assert.deepEqual(colinForm(ten), { wins: 8, played: 10, level: 4 }); // only the last 10 count
+});
+
+test('cam box matches the LIVE Studio camera; the lane never runs under it', async () => {
+  const { CAM_SIZES, laneFor } = await import('../public/game/layers.js');
+  assert.deepEqual(CAM_SIZES.big, { x: 774, y: 1363, w: 306, h: 557 });
+  assert.deepEqual(CAM_SIZES.small, { x: 841, y: 1483, w: 239, h: 437 });
+  for (const cam of Object.values(CAM_SIZES)) {
+    const lane = laneFor(cam);
+    const overlaps = lane.x + lane.w > cam.x && lane.y + lane.h > cam.y;
+    assert.ok(!overlaps);
+  }
+  assert.equal(laneFor(CAM_SIZES.small).w, 1020); // small cam: full-width lane
 });

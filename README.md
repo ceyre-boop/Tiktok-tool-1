@@ -38,7 +38,7 @@ Before a stream, follow **[CHECKLIST.md](CHECKLIST.md)**.
 - **Start:** open it in Chrome and click once.
 - **LIVE Studio:** add a **Window capture** of that Chrome window. A link source can't take your keyboard.
 - **Keys:** the arrow keys or WASD move, and Space shoots.
-- **Control page:** **http://localhost:4370/control.html** has Next game, start a game, battle mode on/off, pause, and a table of diamonds per minute for each game.
+- **Control page:** **http://localhost:4370/control.html** has Next game, start a game, battle mode on/off, pause, Small cam (the COLIN CAM box matches LIVE Studio's big camera, or the small one with this on), and a table of diamonds per minute for each game.
 
 ### Games (one round is about 2–3 minutes; chat votes the next one)
 
