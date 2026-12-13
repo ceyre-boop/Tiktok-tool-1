@@ -45,7 +45,7 @@ Before a stream, follow **[CHECKLIST.md](CHECKLIST.md)**.
 | Game | Colin | Chat |
 |---|---|---|
 | SPACE DODGE | flies a retro ship with the arrows and shoots with Space | Gifts launch enemy ships with the gifter's name that swoop at him (bigger gifts = tougher ships), and a hit costs a life. 100+ launches a mothership that fires at him. Taps send space junk that slows him. A ❤️ gift drops a shield. |
-| BOSS FIGHT | shoots with Space | The round's top gifter *is* the boss. Gifts heal it and fire at Colin, and taps chip it. |
+| BOSS FIGHT | shoots with Space | Chat *is* the boss, and the round's top gifter is its face. Every tap heals it +1 HP, and gifts heal it and fire at Colin. Type **GUARD** to switch to Colin's side for the round: your gifts throw him a shield (10+ diamonds = an extra life) and your taps hurt the boss. The boss starts stronger, fires faster and heals higher the more Colin has won lately (level 0–5 from his last 10 decided rounds, `/api/form`). |
 | TUG OF WAR | cheers a side | Type 1 = PINK or 2 = BLUE. Taps pull small and gifts pull big. |
 | BREAK COLIN | sits in the danger chair | Gifts fill a meter that cracks the screen. At 100% it shatters and the top gifter picks Colin's dare. |
 | CHAT VOTE | reads the options | Type 1/2/3. If chat won, they pick his punishment; otherwise they pick the next game. The king's vote counts x3. |

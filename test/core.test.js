@@ -165,3 +165,14 @@ test('server: gifts get lifetime tier, tier-ups and throne changes', async () =>
   }
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'gifters.json'), 'utf8')).users['2'].lifetime, 1000);
 });
+
+test('colinForm: recent wins set the difficulty level', async () => {
+  const { colinForm } = await import('../src/server.js');
+  const R = (w) => ({ winner: w });
+  assert.deepEqual(colinForm([]), { wins: 0, played: 0, level: 0 });
+  assert.equal(colinForm([R('colin'), R('colin')]).level, 0); // under 3 decided rounds
+  assert.equal(colinForm([R('colin'), R('colin'), R('colin'), R(null)]).level, 5);
+  assert.equal(colinForm([R('chat'), R('chat'), R('chat')]).level, 0);
+  const ten = [...Array(12).fill(R('chat')), ...Array(8).fill(R('colin')), R('chat'), R('chat')];
+  assert.deepEqual(colinForm(ten), { wins: 8, played: 10, level: 4 }); // only the last 10 count
+});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import dodge, { hazardPlan, pebblesFromLikes, circlesHit, pickMvp, LIVES } from '../public/game/modes/dodge.js';
-import boss, { healBoss, tapDamage, attackPlan, pickBoss, BOSS_MAX_HP } from '../public/game/modes/boss.js';
+import boss, { healBoss, tapDamage, attackPlan, pickBoss, bossTuning, isGuardCall, guardianGift, BOSS_MAX_HP, BOSS_START_HP } from '../public/game/modes/boss.js';
 
 // Minimal canvas stub: every method is a no-op, gradients are stubs, measureText has a width.
 function stubG() {
@@ -123,4 +123,58 @@ test('boss: timeUp is a chat win; onBreak enrages', () => {
   const r = inst.timeUp();
   assert.equal(r.winner, 'chat');
   assert.equal(r.mvp, '@top');
+});
+
+const bossHp = (inst) => Number(/still has (\d+) HP/.exec(inst.timeUp().sub)[1]);
+
+test('bossTuning: level 0 is base, wins make it harder, level clamps', () => {
+  assert.equal(bossTuning(0).startHp, BOSS_START_HP);
+  assert.ok(bossTuning(4).startHp > bossTuning(0).startHp);
+  assert.ok(bossTuning(4).fireEvery < bossTuning(0).fireEvery);
+  assert.equal(bossTuning(99).level, 5);
+  assert.equal(bossTuning(undefined).level, 0);
+});
+
+test('isGuardCall / guardianGift', () => {
+  for (const t of ['guard', 'Guardian!', ' GUARD colin', '🛡']) assert.ok(isGuardCall(t), t);
+  for (const t of ['hi', 'guarded', 'i guard', '', null]) assert.ok(!isGuardCall(t), String(t));
+  assert.equal(guardianGift(1), 'shield');
+  assert.equal(guardianGift(10), 'life');
+});
+
+test('boss: every chat tap heals the boss +1', () => {
+  const { ctx } = stubCtx();
+  const inst = boss.create(ctx);
+  inst.onEvent({ type: 'like', user: '@l', count: 20 });
+  assert.equal(bossHp(inst), BOSS_START_HP + 20);
+});
+
+test('boss: starts tougher at a higher level', () => {
+  const { ctx } = stubCtx();
+  ctx.level = 4;
+  assert.equal(bossHp(boss.create(ctx)), bossTuning(4).startHp);
+});
+
+test('boss: guardians help Colin instead of the boss', () => {
+  const { ctx, log } = stubCtx();
+  const inst = boss.create(ctx);
+  inst.onEvent({ type: 'chat', user: '@g', text: 'guard', tier: null });
+  inst.onEvent({ type: 'like', user: '@g', count: 20 }); // guardian taps: no heal
+  inst.onEvent(gift('@g', 1)); // guardian gift: shield, no heal, not the boss
+  inst.onEvent(gift('@g', 50)); // big guardian gift: extra life
+  assert.ok(log.pops.some((a) => /threw a shield/.test(a[2])));
+  assert.ok(log.pops.some((a) => /EXTRA LIFE/.test(a[2])));
+  for (let i = 0; i < 40; i++) inst.update(0.016); // first tap tick lands: 20 guardian taps = -2
+  const r = inst.timeUp();
+  assert.equal(r.mvp, null);
+  assert.equal(bossHp(inst), BOSS_START_HP - 2);
+});
+
+test('boss: a guardian break saves Colin, no enrage', () => {
+  const { ctx, log } = stubCtx();
+  const inst = boss.create(ctx);
+  inst.onEvent({ type: 'chat', user: '@g', text: 'guardian', tier: null });
+  inst.onBreak(gift('@g', 600));
+  assert.ok(!log.said.includes('The boss is enraged!'));
+  assert.equal(bossHp(inst), BOSS_START_HP);
 });

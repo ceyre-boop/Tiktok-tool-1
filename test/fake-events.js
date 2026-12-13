@@ -51,7 +51,7 @@ const chatLines = [
   'yooo we live', 'LETS GOOO', 'what game is this', 'tap tap tap 👆', 'colin is cooked',
   'MOVE LEFT', 'dodge!!', '🔥🔥🔥', 'chat is evil tonight', 'W stream', 'first time here hi',
   'how do i play', 'get him', 'nooo so close', 'he survived 😭', 'again again', 'lol',
-  'break him', 'boss fight next pls', 'gg', 'pink team!!', 'blue team!!',
+  'break him', 'boss fight next pls', 'guard', 'GUARDIAN 🛡', 'gg', 'pink team!!', 'blue team!!',
 ];
 // Digit chats double as votes, team picks and dare picks.
 const digitLines = ['1', '2', '3', '1', '2', '1 pls', '2!!', 'pink', 'blue', '3 3 3'];

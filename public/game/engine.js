@@ -75,6 +75,10 @@ let vote = null; // { kind: 'mode'|'punish', options, votes: Map }
 let punishment = null;
 let round = null; // stats for /api/round
 let lastPlayed = null;
+let form = { wins: 0, played: 0, level: 0 }; // Colin's recent wins -> difficulty (/api/form)
+const loadForm = () =>
+  fetch('/api/form').then((r) => r.json()).then((f) => { if (Number.isInteger(f?.level)) form = f; }).catch(() => {});
+loadForm();
 
 const sinceMs = () => performance.now() - phaseAt;
 const setPhase = (p) => {
@@ -91,6 +95,7 @@ function makeCtx() {
     fx,
     say: (s, prio = 2, opts) => voice.say(s, prio, opts),
     king: () => layers.king(),
+    level: form.level, // 0..5: how hard to make it, from Colin's recent wins
     end: (r) => {
       if (ended || ctx.owner !== inst) return;
       ended = true;
@@ -128,7 +133,9 @@ function postRound(winner) {
     likes: r.likes,
     winner: winner ?? null,
   };
-  fetch('/api/round', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  fetch('/api/round', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then(loadForm)
+    .catch(() => {});
 }
 
 function roundMvp() {

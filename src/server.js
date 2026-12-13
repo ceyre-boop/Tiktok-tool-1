@@ -17,6 +17,18 @@ const publicDir = path.join(root, 'public');
 const CHAT_KEEP = 8;
 export const MODES = ['dodge', 'bugstorm', 'blockdrop', 'maze', 'rocks', 'snakepit', 'roadrush', 'girder', 'digdeep', 'cubehop', 'boss', 'tug', 'breaker', 'battle'];
 
+export const FORM_ROUNDS = 10;
+export const MAX_LEVEL = 5;
+/** Colin's recent form: his wins over the last 10 rounds that had a winner, turned into a
+ *  difficulty level 0..5 (0 until 3 rounds are decided). The more he wins, the harder chat hits. */
+export function colinForm(rounds) {
+  const decided = rounds.filter((r) => r.winner === 'colin' || r.winner === 'chat').slice(-FORM_ROUNDS);
+  const wins = decided.filter((r) => r.winner === 'colin').length;
+  const played = decided.length;
+  const level = played < 3 ? 0 : Math.round((wins / played) * MAX_LEVEL);
+  return { wins, played, level };
+}
+
 /** Per-mode totals from round summaries: what earns, what chat talks in, who wins. */
 export function modeStats(rounds) {
   const by = new Map();
@@ -116,6 +128,7 @@ export function startOverlayServer({
   });
 
   app.get('/api/stats', (_req, res) => res.json(modeStats(readRounds(roundsFile))));
+  app.get('/api/form', (_req, res) => res.json(colinForm(readRounds(roundsFile))));
 
   const server = http.createServer(app);
   // Only pages served from this computer may read the feed (stops other websites in the
