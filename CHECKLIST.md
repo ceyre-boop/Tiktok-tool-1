@@ -23,6 +23,11 @@
 
 ## During the stream
 
+- **Your side panels** (left = every chat message, follow and join; right = every gift by name) sit next to the game in the Chrome window. Keep LIVE Studio's window capture cropped to the game so viewers don't see them. Click a gift once you've thanked that person; it greys out.
+- **The next game waits for you.** After a round (and any punishment), the game shows NEXT GAME and waits. Press **Space** in the game window when you're ready (the control page's Next also works).
+- **Skips:** every round adds points (10, or 25 if you win); 100 points = one skip. On a punishment screen, press **X** to use a skip. The meter is at the top of the gift panel.
+- **~$20 / $50 / $100 gifts** freeze the game for 8 / 11 / 15 seconds with a full-screen thank-you; the round clock waits.
+
 - A **TikTok battle**: press ⚔️ Battle mode on the control page, and press it again afterwards.
 - If you need a break, press Pause on the control page.
 - **If it freezes or the screen goes blank:** reload the game tab (`Cmd+R`) and click it once. Scores reset, but lifetime gifter memory is kept.

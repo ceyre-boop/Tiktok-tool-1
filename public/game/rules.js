@@ -15,9 +15,15 @@ export const TIER_COLORS = {
 export const tierColor = (tier) => TIER_COLORS[tier] || '#e8ecf5';
 
 // Gift moments by the combo's running value (diamonds x count).
-export const MOMENT = { medium: 10, big: 100, break: 500 };
-const MOMENT_RANK = { small: 0, medium: 1, big: 2, break: 3 };
+// Dollar labels are what the viewer pays, at about 75 coins per $1.
+// hype20 / hype50 / hype100 (~$20 / $50 / $100) freeze the game for a full-screen takeover.
+export const MOMENT = { medium: 10, big: 100, break: 500, hype20: 1500, hype50: 3500, hype100: 7000 };
+const MOMENT_RANK = { small: 0, medium: 1, big: 2, break: 3, hype20: 4, hype50: 5, hype100: 6 };
+export const isHype = (m) => m === 'hype20' || m === 'hype50' || m === 'hype100';
 export function momentTier(value) {
+  if (value >= MOMENT.hype100) return 'hype100';
+  if (value >= MOMENT.hype50) return 'hype50';
+  if (value >= MOMENT.hype20) return 'hype20';
   if (value >= MOMENT.break) return 'break';
   if (value >= MOMENT.big) return 'big';
   if (value >= MOMENT.medium) return 'medium';
@@ -90,7 +96,6 @@ export const PUNISHMENTS = [
   'Dance for 30 seconds, no stopping',
   'Talk like a sports commentator for the next round',
   'Do the next round with your eyes closed for 10 seconds',
-  'Let the king pick your profile picture for a day',
 ];
 /** Three different punishments, rotated by a counter so they don't repeat back to back. */
 export function punishmentOptions(counter) {
@@ -119,6 +124,23 @@ export function speakableChat(text) {
   if (/(.)\1{6,}/.test(t)) return t.replace(/(.)\1{3,}/g, '$1$1$1');
   return t;
 }
+
+// ---------- skip meter ----------
+// Colin banks points every round (more for a win); every SKIP_COST points = one challenge skip.
+// About 3.5 min per round, so a skip comes every ~20-30 min depending on how often he wins.
+export const SKIP_POINTS = { played: 10, win: 15 };
+export const SKIP_COST = 100;
+export const roundPoints = (winner) => SKIP_POINTS.played + (winner === 'colin' ? SKIP_POINTS.win : 0);
+/** { points, used } -> skips available now. */
+export const skipsAvailable = (m) => Math.max(0, Math.floor((m?.points || 0) / SKIP_COST) - (m?.used || 0));
+
+// ---------- gift reminder ----------
+// Shown in the lane when nobody has gifted for a while. Never pushy: gifts are optional.
+export const GIFT_REMINDERS = [
+  'Gifts are NEVER required 💜 hanging out is enough',
+  '🎁 A Hand Heart (100 coins) or more = your name HUGE on screen',
+  'Every single gift gets a thank-you from Colin 🙏',
+];
 
 export function fmtTime(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));

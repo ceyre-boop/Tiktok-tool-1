@@ -14,7 +14,8 @@ import { createSession } from './session.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
-const CHAT_KEEP = 8;
+const CHAT_KEEP = 80; // the side chat panel shows these after a reload
+const GIFTS_KEEP = 300; // the side gift list (one entry per combo), so nobody is missed after a reload
 export const MODES = ['dodge', 'bugstorm', 'blockdrop', 'maze', 'rocks', 'snakepit', 'roadrush', 'girder', 'digdeep', 'cubehop', 'boss', 'tug', 'breaker', 'battle'];
 
 export const FORM_ROUNDS = 10;
@@ -73,6 +74,7 @@ export function startOverlayServer({
   const state = {
     total: 0,
     chats: [],
+    gifts: [],
     throne: null,
     top: [],
     control: { battle: false, voice: true, paused: false, camSmall: false },
@@ -168,11 +170,15 @@ export function startOverlayServer({
       };
       state.throne = s.throne;
       state.top = session.top(5);
+      const g = { comboId: evt.comboId, user: evt.user, nick: evt.nick ?? null, gift: evt.gift, count: evt.count, value: evt.value, tier: evt.tier, at: Date.now() };
+      const i = state.gifts.findIndex((x) => x.comboId === evt.comboId);
+      if (i >= 0) state.gifts[i] = { ...g, at: state.gifts[i].at };
+      else state.gifts = [...state.gifts, g].slice(-GIFTS_KEEP);
     } else if (evt.type === 'join' || evt.type === 'chat' || evt.type === 'follow') {
       const rec = book.lookup(key);
       evt = { ...evt, tier: rec?.tier ?? null, lifetime: rec?.lifetime ?? 0 };
       if (evt.type === 'join') evt.vip = VIP_TIERS.has(evt.tier) && session.shouldAnnounceEntrance(key);
-      if (evt.type === 'chat') state.chats = [...state.chats, { user: evt.user, text: evt.text, tier: evt.tier }].slice(-CHAT_KEEP);
+      if (evt.type === 'chat') state.chats = [...state.chats, { user: evt.user, nick: evt.nick ?? null, text: evt.text, tier: evt.tier }].slice(-CHAT_KEEP);
     }
     send(evt);
   }

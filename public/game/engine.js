@@ -1,13 +1,17 @@
 // The show runner. Draws a 1080x1920 canvas scaled to the window, reads the keyboard, and runs
-// the round loop:  intro → play → result → chat vote (next game, or Colin's punishment) → …
+// the round loop:  intro → play → result → chat vote (next game, or Colin's punishment) → ready → …
+// The next game never starts by itself: the ready screen waits for Colin to press SPACE (time to do
+// a challenge). Every round banks skip points; X on the punishment/ready screen spends a skip.
+// A ~$20+ gift freezes the game (and its timer) while its takeover plays.
 // Battle mode (control page) pauses the games for a real TikTok battle.
 // Stream events arrive over the local WebSocket from src/server.js.
 
-import { ARENA, H, W, leastRecent, parseVote, punishmentOptions, tallyVotes, voteOptions, winningOption, tierColor, speakableName } from './rules.js';
+import { ARENA, H, W, leastRecent, roundPoints, skipsAvailable, parseVote, punishmentOptions, tallyVotes, voteOptions, winningOption, tierColor, speakableName } from './rules.js';
 import { COLORS, bar, drawColin, font, panel, text } from './draw.js';
 import { createFx } from './fx.js';
 import { createVoice } from './voice.js';
 import { createLayers } from './layers.js';
+import { createSide } from './side.js';
 import dodge from './modes/dodge.js';
 import boss from './modes/boss.js';
 import tug from './modes/tug.js';
@@ -53,6 +57,8 @@ addEventListener('keydown', (ev) => {
   if (!keys.has(code)) presses.add(code);
   keys.add(code);
   if (phase === 'idle') start();
+  else if (code === 'Space' && (phase === 'ready' || phase === 'punish')) startNext();
+  else if (code === 'KeyX' && (phase === 'ready' || phase === 'punish')) useSkip();
 });
 addEventListener('keyup', (ev) => keys.delete(KEYMAP[ev.code] || ev.code));
 addEventListener('blur', () => keys.clear());
@@ -62,7 +68,8 @@ canvas.addEventListener('pointerdown', () => phase === 'idle' && start());
 const fx = createFx();
 const voice = createVoice();
 const layers = createLayers({ fx, voice });
-let phase = 'idle'; // idle | intro | play | result | vote | punish
+const side = createSide();
+let phase = 'idle'; // idle | intro | play | result | vote | punish | ready
 let phaseAt = performance.now();
 let paused = false;
 let battleOn = false;
@@ -73,12 +80,31 @@ let history = []; // mode ids played, oldest first
 let punishCounter = 0;
 let vote = null; // { kind: 'mode'|'punish', options, votes: Map }
 let punishment = null;
+let nextMode = null; // the game the ready screen will start
+let skipped = false; // Colin spent a skip on the current punishment
 let round = null; // stats for /api/round
 let lastPlayed = null;
 let form = { wins: 0, played: 0, level: 0 }; // Colin's recent wins -> difficulty (/api/form)
 const loadForm = () =>
   fetch('/api/form').then((r) => r.json()).then((f) => { if (Number.isInteger(f?.level)) form = f; }).catch(() => {});
 loadForm();
+
+// Skip meter: kept in this browser so a reload mid-stream keeps it; a new stream (6h+ gap) starts at 0.
+const SKIP_KEY = 'cvc-skip';
+const STREAM_GAP_MS = 6 * 3600_000;
+let skipMeter = (() => {
+  try {
+    const m = JSON.parse(localStorage.getItem(SKIP_KEY) || 'null');
+    if (m && Date.now() - m.at < STREAM_GAP_MS) return m;
+  } catch {}
+  return { points: 0, used: 0, at: Date.now() };
+})();
+const saveSkip = () => {
+  skipMeter.at = Date.now();
+  localStorage.setItem(SKIP_KEY, JSON.stringify(skipMeter));
+  side.setSkip(skipMeter);
+};
+saveSkip();
 
 const sinceMs = () => performance.now() - phaseAt;
 const setPhase = (p) => {
@@ -150,6 +176,12 @@ function finishRound(r) {
   result = { winner: null, title: 'ROUND OVER', sub: '', ...r };
   result.mvp = result.mvp || roundMvp();
   postRound(result.winner);
+  if (mode.id !== 'battle') {
+    const before = skipsAvailable(skipMeter);
+    skipMeter.points += roundPoints(result.winner);
+    saveSkip();
+    if (skipsAvailable(skipMeter) > before) layers.banner('SKIP EARNED', 'Colin can now skip one challenge ⏭', COLORS.gold);
+  }
   lastPlayed = mode.id;
   if (mode.id !== 'battle') history.push(mode.id);
   setPhase('result');
@@ -184,12 +216,36 @@ function endVote() {
     punishment = vote.options[i];
     voice.say(`Chat has spoken. Colin must: ${punishment}!`, 3);
     vote = null;
+    skipped = false;
+    nextMode = leastRecent(history);
     setPhase('punish');
   } else {
-    const next = vote.options[i];
+    nextMode = vote.options[i];
     vote = null;
-    startMode(next);
+    punishment = null;
+    setPhase('ready');
   }
+}
+
+/** SPACE (or Next on the control page) on the punishment/ready screen: start the next game. */
+function startNext() {
+  if (phase !== 'ready' && phase !== 'punish') return;
+  const id = nextMode && MODES[nextMode] ? nextMode : leastRecent(history);
+  nextMode = null;
+  punishment = null;
+  startMode(id);
+}
+
+/** X on the punishment/ready screen: spend a banked skip on the current punishment. */
+function useSkip() {
+  if (!punishment || skipped || skipsAvailable(skipMeter) < 1) return;
+  skipMeter.used += 1;
+  skipped = true;
+  saveSkip();
+  fx.flash(COLORS.gold, 0.6);
+  for (let i = 0; i < 5; i++) fx.burst(150 + i * 200, ARENA.y + 500, null, 24, 1000);
+  voice.say('Colin used a skip! No punishment this time!', 3);
+  if (phase === 'punish') setPhase('ready');
 }
 
 function setBattle(on) {
@@ -205,6 +261,7 @@ function setBattle(on) {
 
 // ---------- events ----------
 function handleEvent(e) {
+  side.onEvent(e);
   if (e.type === 'gift' || e.type === 'chat' || e.type === 'like') countForRound(e);
   const reached = layers.onEvent(e);
   if (phase === 'vote' && e.type === 'chat') {
@@ -236,6 +293,7 @@ function handle(msg) {
   switch (msg.type) {
     case 'state':
       layers.restore(msg);
+      side.restore(msg);
       paused = !!msg.control?.paused;
       layers.setCam(msg.control?.camSmall ? 'small' : 'big');
       voice.setEnabled(msg.control?.voice !== false);
@@ -272,7 +330,7 @@ function onControl({ action, value }) {
     if ((phase === 'play' || phase === 'intro') && inst) finishRound(inst.timeUp());
     else if (phase === 'result') startVote();
     else if (phase === 'vote') endVote();
-    else if (phase === 'punish') startMode(leastRecent(history));
+    else if (phase === 'punish' || phase === 'ready') startNext();
   } else if (action === 'mode' && MODES[value] && value !== 'battle') {
     abortRound();
     vote = null;
@@ -300,10 +358,19 @@ function start() {
 }
 
 // ---------- frame ----------
+let lastUpdateAt = performance.now();
 function update(dt) {
+  const now = performance.now();
+  const realMs = now - lastUpdateAt; // wall time, not the capped dt: a hidden tab updates only ~4x a second
+  lastUpdateAt = now;
   fx.update(dt);
   layers.update(dt);
   if (paused) return;
+  if (layers.hypeActive) {
+    // A big-gift takeover: freeze the game and hold every timer still until it ends.
+    phaseAt += realMs;
+    return;
+  }
   const ms = sinceMs();
   if (phase === 'intro' && ms >= INTRO_MS) setPhase('play');
   else if (phase === 'play' && inst) {
@@ -314,7 +381,7 @@ function update(dt) {
     if (battleOn) startMode('battle');
     else startVote();
   } else if (phase === 'vote' && ms >= VOTE_MS) endVote();
-  else if (phase === 'punish' && ms >= PUNISH_MS) startMode(leastRecent(history));
+  else if (phase === 'punish' && ms >= PUNISH_MS) setPhase('ready');
 }
 
 function drawBackground(t) {
@@ -426,6 +493,28 @@ function drawPunish() {
   drawColin(g, W / 2, cy + 400, 170, 'scared');
 }
 
+// Waits for Colin: shows what's next (and the punishment he's doing), never starts on its own.
+function drawReady() {
+  g.save();
+  g.globalAlpha = 0.86;
+  g.fillStyle = '#05040c';
+  g.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+  g.restore();
+  const p = 1 + 0.05 * Math.sin(performance.now() / 180);
+  let y = ARENA.y + 110;
+  if (punishment) {
+    text(g, skipped ? '⏭ CHALLENGE SKIPPED ⏭' : 'COLIN IS DOING:', W / 2, y, { size: 56, color: skipped ? COLORS.gold : COLORS.red, glow: skipped ? COLORS.gold : COLORS.red });
+    text(g, punishment, W / 2, y + 100, { size: 58, color: skipped ? COLORS.dim : COLORS.gold, stroke: '#000', maxW: 1000 });
+    y += 230;
+  } else y += 60;
+  text(g, 'NEXT GAME', W / 2, y, { size: 48, color: COLORS.dim });
+  const title = nextMode && MODES[nextMode] ? MODES[nextMode].title : '';
+  text(g, title, W / 2, y + 120, { size: 120 * p, color: COLORS.pink, stroke: '#000', glow: COLORS.pink, maxW: 1000 });
+  drawColin(g, W / 2, y + 360, 150, punishment && !skipped ? 'scared' : 'win');
+  text(g, 'starts when Colin is ready', W / 2, y + 560, { size: 50, color: '#fff' });
+  text(g, 'get your votes and gifts ready 👀', W / 2, y + 630, { size: 40, color: COLORS.dim, maxW: 1000 });
+}
+
 function drawIdle() {
   g.save();
   g.globalAlpha = 0.9;
@@ -477,10 +566,11 @@ function drawFrame(now) {
   else if (phase === 'result') drawResult();
   else if (phase === 'vote') drawVote();
   else if (phase === 'punish') drawPunish();
+  else if (phase === 'ready') drawReady();
   layers.drawMoments(g);
   fx.draw(g);
   const timeLeftMs = phase === 'play' && mode?.durationMs ? Math.max(0, mode.durationMs - sinceMs()) : null;
-  const hudTitle = phase === 'vote' ? 'CHAT VOTE' : phase === 'punish' ? 'PUNISHMENT' : mode?.title || 'CHAT vs COLIN';
+  const hudTitle = phase === 'vote' ? 'CHAT VOTE' : phase === 'punish' ? 'PUNISHMENT' : phase === 'ready' ? 'GET READY' : mode?.title || 'CHAT vs COLIN';
   const hudSub = phase === 'intro' ? 'get ready' : phase === 'vote' ? `${Math.ceil(Math.max(0, VOTE_MS - sinceMs()) / 1000)}s left` : mode?.id === 'battle' ? 'shoutouts on' : '';
   layers.drawHud(g, { title: hudTitle, timeLeftMs, sub: hudSub });
   layers.drawBottom(g, { showHook: phase === 'play' || phase === 'intro', showRules: phase === 'play' });
@@ -519,6 +609,12 @@ window.game = {
     return mode?.id;
   },
   spoken: () => voice.spoken(),
+  get timeLeftMs() {
+    return phase === 'play' && mode?.durationMs ? Math.max(0, mode.durationMs - sinceMs()) : null;
+  },
+  get skip() {
+    return { ...skipMeter, available: skipsAvailable(skipMeter) };
+  },
   start,
   tierColor,
 };

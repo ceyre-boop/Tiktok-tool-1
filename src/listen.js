@@ -27,6 +27,9 @@ const who = (u) => {
   return handle ? `@${handle}` : u?.nickname || '?';
 };
 
+// The display name viewers see in TikTok chat ("Rocky Lane"), next to the @handle.
+const nick = (u) => (typeof u?.nickname === 'string' && u.nickname.trim() ? u.nickname.trim() : null);
+
 // TikTok's numeric user id: stable across handle changes, so lifetime gifting follows the person.
 const uid = (u) => (u?.id ?? u?.userId ?? null) === null ? null : String(u.id ?? u.userId);
 
@@ -56,7 +59,7 @@ export function wire(source, emit = () => {}) {
     const raw = (d.content ?? d.comment ?? '').trim();
     const text = raw || (d.emotes?.length ? '[emote]' : '[empty]');
     log('CHAT', `${who(d.user)}: ${text}`);
-    emit({ type: 'chat', user: who(d.user), userId: uid(d.user), text });
+    emit({ type: 'chat', user: who(d.user), nick: nick(d.user), userId: uid(d.user), text });
   });
 
   on(WebcastEvent.GIFT, (d) => {
@@ -92,6 +95,7 @@ export function wire(source, emit = () => {}) {
     emit({
       type: 'gift',
       user: who(d.user),
+      nick: nick(d.user),
       userId: uid(d.user),
       gift: name,
       diamonds,
@@ -108,17 +112,17 @@ export function wire(source, emit = () => {}) {
     const count = Number(d.count ?? d.likeCount) || 1;
     const total = d.total ?? d.totalLikeCount;
     log('LIKE', `${who(d.user)} sent ${count} like(s) (room total ${total})`);
-    emit({ type: 'like', user: who(d.user), count, total: Number(total) || null });
+    emit({ type: 'like', user: who(d.user), nick: nick(d.user), count, total: Number(total) || null });
   });
 
   on(WebcastEvent.FOLLOW, (d) => {
     log('FOLLOW', `${who(d.user)} followed`);
-    emit({ type: 'follow', user: who(d.user), userId: uid(d.user) });
+    emit({ type: 'follow', user: who(d.user), nick: nick(d.user), userId: uid(d.user) });
   });
 
   on(WebcastEvent.MEMBER, (d) => {
     log('JOIN', `${who(d.user)} joined`);
-    emit({ type: 'join', user: who(d.user), userId: uid(d.user), viewers: d.memberCount ?? null });
+    emit({ type: 'join', user: who(d.user), nick: nick(d.user), userId: uid(d.user), viewers: d.memberCount ?? null });
   });
 }
 

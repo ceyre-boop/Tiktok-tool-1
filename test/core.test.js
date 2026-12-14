@@ -7,7 +7,7 @@ import { createGifterBook, tierFor } from '../src/gifters.js';
 import { createSession } from '../src/session.js';
 import { modeStats, startOverlayServer } from '../src/server.js';
 import {
-  PLAY_MODES, leastRecent, momentTier, parseVote, punishmentOptions, speakableChat, speakableName,
+  PLAY_MODES, PUNISHMENTS, leastRecent, momentTier, roundPoints, skipsAvailable, parseVote, punishmentOptions, speakableChat, speakableName,
   tallyVotes, voteOptions, winningOption,
 } from '../public/game/rules.js';
 
@@ -42,6 +42,12 @@ test('rotation: the vote never offers the game just played; least recent comes n
 
 test('gift moments and tiers have the agreed thresholds', () => {
   assert.deepEqual([1, 9, 10, 99, 100, 499, 500].map(momentTier), ['small', 'small', 'medium', 'medium', 'big', 'big', 'break']);
+  assert.deepEqual([1499, 1500, 3500, 7000].map(momentTier), ['break', 'hype20', 'hype50', 'hype100']);
+  assert.ok(!PUNISHMENTS.some((p) => /profile picture/i.test(p)));
+  assert.equal(roundPoints('colin'), 25);
+  assert.equal(roundPoints('chat'), 10);
+  assert.equal(skipsAvailable({ points: 99, used: 0 }), 0);
+  assert.equal(skipsAvailable({ points: 210, used: 1 }), 1);
   assert.deepEqual([0, 1, 99, 100, 999, 1000, 9999, 10000].map(tierFor), [null, 'Fan', 'Fan', 'Supporter', 'Supporter', 'Hero', 'Hero', 'Legend']);
 });
 

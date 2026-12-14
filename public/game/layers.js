@@ -1,16 +1,19 @@
 // Always-on layers, drawn over every game mode:
 //   HUD (the Throne, mode name, round timer, tonight's diamonds), gift moments (small float,
 //   medium burst, spotlight takeovers), BREAK COLIN, VIP entrances, tier-ups, dethronings,
-//   the hook banner for new viewers, the chat feed and the frame for Colin's camera.
+//   the hook banner for new viewers (alternating with a no-pressure gift reminder) and the frame for
+//   Colin's camera. Chat is not drawn here: it covered viewers' own TikTok chat; it lives in side.js.
+//   ~$20/$50/$100 gifts get a full-screen takeover that freezes the game (hypeActive).
 // Gifts, kings and VIPs are also read aloud through voice.js.
 
-import { ARENA, H, W, fmtTime, momentRank, momentTier, speakableName, tierColor } from './rules.js';
+import { ARENA, GIFT_REMINDERS, H, W, fmtTime, isHype, momentRank, momentTier, speakableName, tierColor } from './rules.js';
 import { COLORS, drawCrown, easeOut, font, panel, text } from './draw.js';
 
-const CHAT_KEEP = 8;
 const HOOK_AFTER_MS = 20_000;
-const SPOT_MS = { big: 3000, break: 4200, dethrone: 3600, vip: 4200, tierUp: 3000, crowned: 2600, banner: 3200 };
-const SPOT_RANK = { banner: 1, crowned: 1, big: 2, tierUp: 2, vip: 3, dethrone: 3, break: 4 };
+const SPOT_MS = { big: 3000, break: 4200, dethrone: 3600, vip: 4200, tierUp: 3000, crowned: 2600, banner: 3200, hype20: 8000, hype50: 11000, hype100: 15000 };
+const SPOT_RANK = { banner: 1, crowned: 1, big: 2, tierUp: 2, vip: 3, dethrone: 3, break: 4, hype20: 5, hype50: 6, hype100: 7 };
+const HYPE_LABEL = { hype20: 'HUGE GIFT', hype50: 'INSANE GIFT', hype100: 'LEGENDARY GIFT' };
+const REMIND_EVERY = 8; // seconds each idle banner line shows (mode hook, then the gift reminders)
 const MAX_SPOT_QUEUE = 4;
 // Colin's LIVE Studio camera, flush in the bottom-right corner. LIVE Studio only allows these two
 // sizes (measured with its guides on the 1080x1920 canvas); the control page picks one.
@@ -39,15 +42,8 @@ const BURST_QUEUE = 4;
 
 const giftLine = (e) => `${e.gift} x${e.count}`;
 
-function ellipsize(g, str, maxW) {
-  if (g.measureText(str).width <= maxW) return str;
-  let s = str;
-  while (s.length > 1 && g.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
-  return `${s}…`;
-}
 
 export function createLayers({ fx, voice }) {
-  const chats = [];
   let throne = null;
   let total = 0;
   let lastGiftAt = performance.now();
@@ -83,7 +79,8 @@ export function createLayers({ fx, voice }) {
   }
   function startSpot(s) {
     spot = { ...s, age: 0 };
-    if (s.kind === 'break') breakEffects();
+    if (isHype(s.kind)) hypeEffects(s.kind);
+    else if (s.kind === 'break') breakEffects();
     else if (s.kind === 'dethrone' || s.kind === 'vip') fx.flash(COLORS.gold, 0.35);
     else fx.flash('#fff', 0.3);
   }
@@ -92,6 +89,11 @@ export function createLayers({ fx, voice }) {
     fx.flash('#fff', 0.85);
     for (let i = 0; i < 6; i++) fx.burst(Math.random() * W, ARENA.y + Math.random() * ARENA.h, null, 30, 1400);
     cracks = makeCracks(W / 2 + (Math.random() - 0.5) * 300, ARENA.y + ARENA.h * 0.45);
+  }
+  function hypeEffects(kind) {
+    fx.shake(kind === 'hype100' ? 2.2 : 1.6);
+    fx.flash('#fff', 1);
+    for (let i = 0; i < 10; i++) fx.burst(Math.random() * W, Math.random() * H, null, 34, 1600);
   }
   function makeCracks(cx, cy) {
     const out = [];
@@ -153,6 +155,7 @@ export function createLayers({ fx, voice }) {
       enqueueSpot({ kind: m, comboId: e.comboId, e });
       if (reached === 'big') voice.say(`${name}! ${e.gift}! Thank you!`, 3, { rate: 1.1 });
       if (reached === 'break') voice.say(`Oh no! ${name} just broke Colin!`, 3, { rate: 1.08, pitch: 1.05 });
+      if (isHype(reached)) voice.say(`STOP EVERYTHING! ${name} just sent ${e.gift}! THANK YOU!`, 3, { rate: 1.05 });
     }
 
     // Status moments ride on the gift that caused them.
@@ -177,8 +180,6 @@ export function createLayers({ fx, voice }) {
       case 'gift':
         return onGift(e);
       case 'chat':
-        chats.push({ user: e.user, text: e.text, tier: e.tier });
-        if (chats.length > CHAT_KEEP) chats.shift();
         voice.chat(e.user, e.text);
         return null;
       case 'join':
@@ -215,6 +216,9 @@ export function createLayers({ fx, voice }) {
           fx.burst(LANE.x + LANE.w / 2, LANE.y + LANE.h / 2, null, 22, 800);
         }
       }
+    }
+    if (spot && isHype(spot.kind) && Math.random() < dt * 9) {
+      fx.burst(Math.random() * W, 200 + Math.random() * (H - 400), null, 26, 1300);
     }
     if (spot) {
       spot.age += dt * 1000;
@@ -298,6 +302,23 @@ export function createLayers({ fx, voice }) {
     g.restore();
   }
 
+  // Spinning rainbow rays behind a hype takeover.
+  function drawHypeBack(g, a) {
+    g.save();
+    g.globalAlpha = 0.55 * a;
+    g.translate(W / 2, H / 2);
+    g.rotate(t * 0.8);
+    for (let i = 0; i < 24; i++) {
+      g.fillStyle = `hsl(${(i * 15 + t * 120) % 360},100%,55%)`;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.arc(0, 0, 1600, (i * Math.PI * 2) / 24, ((i + 0.5) * Math.PI * 2) / 24);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+
   function drawSpot(g) {
     drawCracks(g);
     if (!spot) return;
@@ -306,10 +327,12 @@ export function createLayers({ fx, voice }) {
     const out = k > 0.88 ? (1 - k) / 0.12 : 1;
     const a = Math.min(enter, out);
     const cy = ARENA.y + ARENA.h * 0.42;
-    const full = spot.kind === 'break' || spot.kind === 'vip' || spot.kind === 'dethrone';
+    const hype = isHype(spot.kind);
+    const full = hype || spot.kind === 'break' || spot.kind === 'vip' || spot.kind === 'dethrone';
+    if (hype) drawHypeBack(g, a);
     g.save();
     g.globalAlpha = a * (full ? 0.92 : 0.86);
-    g.fillStyle = spot.kind === 'break' ? '#2a0010' : '#05040c';
+    g.fillStyle = spot.kind === 'break' ? '#2a0010' : hype ? 'rgba(5,4,12,0.35)' : '#05040c';
     g.fillRect(0, full ? 0 : cy - 330, W, full ? H : 660);
     g.restore();
     g.save();
@@ -369,6 +392,22 @@ export function createLayers({ fx, voice }) {
         text(g, `is now a ${String(spot.tier).toUpperCase()}`, W / 2, cy + 90, { size: 76, color: tierColor(spot.tier), glow: tierColor(spot.tier) });
         text(g, `💎 ${(e.lifetime || 0).toLocaleString()} lifetime`, W / 2, cy + 190, { size: 44, color: COLORS.dim });
         break;
+      case 'hype20':
+      case 'hype50':
+      case 'hype100': {
+        const big = spot.kind === 'hype100' ? 1.25 : spot.kind === 'hype50' ? 1.12 : 1;
+        const hue = (t * 240) % 360;
+        const rainbow = `hsl(${hue},100%,62%)`;
+        text(g, '⏸ GAME PAUSED ⏸', W / 2, cy - 420, { size: 46, color: '#fff', stroke: '#000' });
+        text(g, `🚨 ${HYPE_LABEL[spot.kind]} 🚨`, W / 2, cy - 300, { size: 92 * pulse * big, color: rainbow, stroke: '#000', glow: rainbow, maxW: 1040 });
+        name(e.nick || e.user, cy - 120, 150 * big);
+        text(g, `sent ${giftLine(e)}`, W / 2, cy + 40, { size: 70, color: '#fff', stroke: '#000', maxW: 1000 });
+        text(g, `💎 ${(e.value || 0).toLocaleString()}`, W / 2, cy + 160, { size: 110 * pulse, color: COLORS.gold, stroke: '#000', glow: COLORS.gold });
+        text(g, 'THANK YOU!!!', W / 2, cy + 300, { size: 100 * pulse * big, color: rainbow, stroke: '#000', glow: rainbow });
+        const left = Math.ceil((spot.life - spot.age) / 1000);
+        text(g, `game resumes in ${left}`, W / 2, cy + 430, { size: 40, color: COLORS.dim });
+        break;
+      }
       case 'banner':
         text(g, spot.title, W / 2, cy - 50, { size: 110 * pulse, color: spot.color, stroke: '#000', glow: spot.color, maxW: 1000 });
         if (spot.sub) text(g, spot.sub, W / 2, cy + 80, { size: 52, color: '#fff', maxW: 1000 });
@@ -385,30 +424,14 @@ export function createLayers({ fx, voice }) {
       panel(g, LANE.x, LANE.y, LANE.w, LANE.h, { fill: 'rgba(10,8,24,0.88)', border: COLORS.pink, lw: 4 });
       text(g, `HOW TO PLAY  ${i + 1}/${rules.length}`, LANE.x + LANE.w / 2, LANE.y + 26, { size: 24, color: COLORS.pink, weight: 700 });
       text(g, rules[i], LANE.x + LANE.w / 2, LANE.y + 72, { size: 46, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
-    } else if (showHook && idle && hookText && !bursts.length) {
-      // Hook banner: the cheapest way to play, shown when no one has gifted for a while.
+    } else if (showHook && idle && !bursts.length) {
+      // Idle banner when no one has gifted for a while: the game's hook (cheapest way to play),
+      // then the no-pressure gift reminders, in turn.
+      const lines = [hookText, ...GIFT_REMINDERS].filter(Boolean);
+      const line = lines[Math.floor(t / REMIND_EVERY) % lines.length];
       const p = 0.5 + 0.5 * Math.sin(t * 5);
       panel(g, LANE.x, 1370, LANE.w, 100, { fill: `rgba(255,45,149,${0.55 + 0.3 * p})`, border: '#fff', lw: 4 });
-      text(g, hookText, LANE.x + LANE.w / 2, 1420, { size: 50, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
-    }
-    // Chat
-    const cx = 24;
-    const cw = CAM.x - cx - 18;
-    panel(g, cx, 1490, cw, 400, { fill: 'rgba(10,8,24,0.6)' });
-    let y = 1490 + 400 - 34;
-    g.textBaseline = 'middle';
-    for (let i = chats.length - 1; i >= 0 && y > 1510; i--) {
-      const c = chats[i];
-      g.font = font(30);
-      const handle = ellipsize(g, c.user, 260);
-      const hw = g.measureText(handle).width;
-      g.textAlign = 'left';
-      g.fillStyle = tierColor(c.tier);
-      g.fillText(handle, cx + 22, y);
-      g.font = font(30, 600);
-      g.fillStyle = '#fff';
-      g.fillText(ellipsize(g, c.text, cw - 60 - hw), cx + 34 + hw, y);
-      y -= 47;
+      text(g, line, LANE.x + LANE.w / 2, 1420, { size: 50, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
     }
     // Camera frame: put the LIVE Studio camera source here.
     g.save();
@@ -438,11 +461,13 @@ export function createLayers({ fx, voice }) {
     get spotActive() {
       return !!spot;
     },
+    /** A ~$20+ gift takeover is on screen: the engine freezes the game until it ends. */
+    get hypeActive() {
+      return !!spot && isHype(spot.kind);
+    },
     restore(state) {
       total = state.total || 0;
       throne = state.throne || null;
-      chats.length = 0;
-      for (const c of state.chats || []) chats.push(c);
     },
     /** Pretend a gift just happened (round start) so the hook waits a bit. */
     touch() {

@@ -86,13 +86,15 @@ test('chat, like, follow and join are normalized', () => {
   src.emit(WebcastEvent.LIKE, { user: bob, count: 15, total: '100' });
   src.emit(WebcastEvent.FOLLOW, { user: bob });
   src.emit(WebcastEvent.MEMBER, { user: { nickname: 'No Handle' }, memberCount: 9 });
+  src.emit(WebcastEvent.CHAT, { user: { ...amy, nickname: ' Amy Rose ' }, content: 'yo' });
   done();
   assert.deepEqual(out, [
-    { type: 'chat', user: '@amy', userId: '1', text: 'hi' },
-    { type: 'chat', user: '@amy', userId: '1', text: '[emote]' },
-    { type: 'like', user: '@bob', count: 15, total: 100 },
-    { type: 'follow', user: '@bob', userId: '2' },
-    { type: 'join', user: 'No Handle', userId: null, viewers: 9 },
+    { type: 'chat', user: '@amy', nick: null, userId: '1', text: 'hi' },
+    { type: 'chat', user: '@amy', nick: null, userId: '1', text: '[emote]' },
+    { type: 'like', user: '@bob', nick: null, count: 15, total: 100 },
+    { type: 'follow', user: '@bob', nick: null, userId: '2' },
+    { type: 'join', user: 'No Handle', nick: 'No Handle', userId: null, viewers: 9 },
+    { type: 'chat', user: '@amy', nick: 'Amy Rose', userId: '1', text: 'yo' },
   ]);
 });
 
