@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import dodge, { hazardPlan, pebblesFromLikes, circlesHit, pickMvp, LIVES } from '../public/game/modes/dodge.js';
 import boss, { healBoss, tapDamage, attackPlan, pickBoss, bossTuning, isGuardCall, guardianGift, BOSS_MAX_HP, BOSS_START_HP } from '../public/game/modes/boss.js';
 
 // Minimal canvas stub: every method is a no-op, gradients are stubs, measureText has a width.
@@ -35,30 +34,6 @@ const validResult = (r) => {
   assert.ok(r.mvp === null || typeof r.mvp === 'string');
 };
 
-test('hazardPlan scales with diamonds', () => {
-  const a = hazardPlan(1), b = hazardPlan(30), c = hazardPlan(150);
-  assert.equal(a.count, 1);
-  assert.ok(b.count > a.count && b.r > a.r);
-  assert.ok(c.shower && c.bigR > 0 && c.count >= 6);
-  assert.ok(hazardPlan(100000).count <= 16);
-});
-
-test('pebblesFromLikes: one per 8 likes', () => {
-  assert.equal(pebblesFromLikes(7), 0);
-  assert.equal(pebblesFromLikes(8), 1);
-  assert.equal(pebblesFromLikes(33), 4);
-});
-
-test('circlesHit and pickMvp', () => {
-  assert.ok(circlesHit(0, 0, 10, 15, 0, 10));
-  assert.ok(!circlesHit(0, 0, 10, 25, 0, 10));
-  const b = new Map([['@a', { diamonds: 100, hits: 0 }], ['@b', { diamonds: 5, hits: 2 }]]);
-  assert.equal(pickMvp(b), '@b');
-  b.get('@b').hits = 0;
-  assert.equal(pickMvp(b), '@a');
-  assert.equal(pickMvp(new Map()), null);
-});
-
 test('healBoss caps at max', () => {
   assert.equal(healBoss(100, 10), 120);
   assert.equal(healBoss(290, 100), BOSS_MAX_HP);
@@ -84,7 +59,7 @@ test('pickBoss: top gifter, ties keep current', () => {
   assert.equal(pickBoss(new Map(), null), null);
 });
 
-for (const mode of [dodge, boss]) {
+for (const mode of [boss]) {
   test(`${mode.id} smoke`, () => {
     const { ctx, log, keys } = stubCtx();
     const inst = mode.create(ctx);
@@ -104,15 +79,6 @@ for (const mode of [dodge, boss]) {
     assert.ok(log.ended.length <= 1);
   });
 }
-
-test('dodge: ends with chat win when lives run out', () => {
-  const { ctx, log } = stubCtx();
-  const inst = dodge.create(ctx);
-  for (let i = 0; i < LIVES + 1; i++) inst.onBreak(gift('@whale', 600));
-  assert.equal(log.ended.length, 1);
-  assert.equal(log.ended[0].winner, 'chat');
-  assert.equal(log.ended[0].mvp, '@whale');
-});
 
 test('boss: timeUp is a chat win; onBreak enrages', () => {
   const { ctx, log } = stubCtx();

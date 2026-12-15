@@ -28,14 +28,14 @@ test('votes: digits at the start count, the king counts 3x, ties go to the earli
 });
 
 test('rotation: the vote never offers the game just played; least recent comes next', () => {
-  assert.deepEqual(voteOptions('dodge'), PLAY_MODES.filter((m) => m !== 'dodge').slice(0, 3));
+  assert.deepEqual(voteOptions('maze'), PLAY_MODES.filter((m) => m !== 'maze').slice(0, 3));
   // least recently played come first, so every game gets offered
-  assert.deepEqual(voteOptions('dodge', [PLAY_MODES[1], PLAY_MODES[2], 'dodge']), PLAY_MODES.filter((m) => !['dodge', PLAY_MODES[1], PLAY_MODES[2]].includes(m)).slice(0, 3));
-  assert.ok(!voteOptions('tug').includes('tug'));
-  assert.equal(leastRecent([]), 'dodge');
-  assert.equal(leastRecent(['dodge', 'boss', 'tug'], ['dodge', 'boss', 'tug', 'breaker']), 'breaker');
-  assert.equal(leastRecent(['dodge', 'boss', 'tug', 'breaker', 'dodge'], ['dodge', 'boss', 'tug', 'breaker']), 'boss');
-  assert.equal(leastRecent(['dodge']), PLAY_MODES[1]);
+  assert.deepEqual(voteOptions('maze', ['bugstorm', 'rocks', 'maze']), ['girder', 'boss', 'bugstorm']);
+  assert.ok(!voteOptions('boss').includes('boss'));
+  assert.equal(leastRecent([]), PLAY_MODES[0]);
+  assert.equal(leastRecent(['maze', 'boss', 'rocks'], ['maze', 'boss', 'rocks', 'girder']), 'girder');
+  assert.equal(leastRecent(['maze', 'boss', 'rocks', 'girder', 'maze'], ['maze', 'boss', 'rocks', 'girder']), 'boss');
+  assert.equal(leastRecent([PLAY_MODES[0]]), PLAY_MODES[1]);
   assert.notDeepEqual(punishmentOptions(0), punishmentOptions(1));
   assert.equal(new Set(punishmentOptions(5)).size, 3);
 });
@@ -109,10 +109,10 @@ test('VIP entrance is announced at most once per 10 minutes', () => {
 
 test('modeStats ranks modes by diamonds per minute', () => {
   const stats = modeStats([
-    { mode: 'dodge', ms: 120_000, diamonds: 100, chats: 20, likes: 0, winner: 'colin' },
+    { mode: 'maze', ms: 120_000, diamonds: 100, chats: 20, likes: 0, winner: 'colin' },
     { mode: 'boss', ms: 60_000, diamonds: 300, chats: 5, likes: 0, winner: 'chat' },
   ]);
-  assert.deepEqual(stats.map((s) => [s.mode, s.diamondsPerMin]), [['boss', 300], ['dodge', 50]]);
+  assert.deepEqual(stats.map((s) => [s.mode, s.diamondsPerMin]), [['boss', 300], ['maze', 50]]);
   assert.equal(stats[1].colinWins, 1);
 });
 
@@ -131,7 +131,7 @@ test('server: control, round and stats endpoints', async () => {
     assert.equal((await (await fetch(`${base}/api/state`)).json()).control.paused, true);
     assert.equal((await (await post('/api/control', { action: 'camSmall', value: true })).json()).camSmall, true);
 
-    const round = { roundId: 'r1', mode: 'tug', ms: 60_000, diamonds: 42, gifters: 3, chats: 10, likes: 50, winner: 'chat' };
+    const round = { roundId: 'r1', mode: 'rocks', ms: 60_000, diamonds: 42, gifters: 3, chats: 10, likes: 50, winner: 'chat' };
     assert.equal((await post('/api/round', round)).status, 200);
     assert.equal((await (await post('/api/round', round)).json()).duplicate, true);
     assert.equal((await post('/api/round', { ...round, roundId: 'r2', mode: 'nope' })).status, 400);
@@ -139,7 +139,7 @@ test('server: control, round and stats endpoints', async () => {
     const lines = fs.readFileSync(path.join(dataDir, 'rounds.jsonl'), 'utf8').trim().split('\n');
     assert.equal(lines.length, 1);
     const stats = await (await fetch(`${base}/api/stats`)).json();
-    assert.deepEqual(stats.map((s) => [s.mode, s.diamonds]), [['tug', 42]]);
+    assert.deepEqual(stats.map((s) => [s.mode, s.diamonds]), [['rocks', 42]]);
   } finally {
     await srv.close();
   }

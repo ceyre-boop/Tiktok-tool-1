@@ -16,7 +16,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
 const CHAT_KEEP = 80; // the side chat panel shows these after a reload
 const GIFTS_KEEP = 300; // the side gift list (one entry per combo), so nobody is missed after a reload
-export const MODES = ['dodge', 'bugstorm', 'blockdrop', 'maze', 'rocks', 'snakepit', 'roadrush', 'girder', 'digdeep', 'cubehop', 'boss', 'tug', 'breaker', 'battle'];
+export const MODES = ['bugstorm', 'maze', 'rocks', 'girder', 'boss', 'battle'];
 
 export const FORM_ROUNDS = 10;
 export const MAX_LEVEL = 5;

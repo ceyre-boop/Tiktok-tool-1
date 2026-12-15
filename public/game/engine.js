@@ -12,22 +12,14 @@ import { createFx } from './fx.js';
 import { createVoice } from './voice.js';
 import { createLayers } from './layers.js';
 import { createSide } from './side.js';
-import dodge from './modes/dodge.js';
 import boss from './modes/boss.js';
-import tug from './modes/tug.js';
-import breaker from './modes/breaker.js';
 import battle from './modes/battle.js';
 import bugstorm from './modes/bugstorm.js';
-import blockdrop from './modes/blockdrop.js';
 import maze from './modes/maze.js';
 import rocks from './modes/rocks.js';
-import snakepit from './modes/snakepit.js';
-import roadrush from './modes/roadrush.js';
 import girder from './modes/girder.js';
-import digdeep from './modes/digdeep.js';
-import cubehop from './modes/cubehop.js';
 
-const MODES = { dodge, bugstorm, blockdrop, maze, rocks, snakepit, roadrush, girder, digdeep, cubehop, boss, tug, breaker, battle };
+const MODES = { bugstorm, maze, rocks, girder, boss, battle };
 const INTRO_MS = 3500;
 const RESULT_MS = 5500;
 const VOTE_MS = 15_000;
@@ -354,7 +346,7 @@ connect();
 function start() {
   voice.unlock();
   if (battleOn) startMode('battle');
-  else startMode(params.get('mode') && MODES[params.get('mode')] ? params.get('mode') : 'dodge');
+  else startMode(params.get('mode') && MODES[params.get('mode')] ? params.get('mode') : leastRecent(history));
 }
 
 // ---------- frame ----------
