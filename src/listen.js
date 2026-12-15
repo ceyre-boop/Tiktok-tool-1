@@ -120,9 +120,15 @@ export function wire(source, emit = () => {}) {
     emit({ type: 'follow', user: who(d.user), nick: nick(d.user), userId: uid(d.user) });
   });
 
+  // How many people are watching right now (shown on the game screen; sets how chatty greetings are).
+  on(WebcastEvent.ROOM_USER, (d) => {
+    const count = Number(d.viewerCount ?? d.total);
+    if (Number.isFinite(count) && count >= 0) emit({ type: 'viewers', count });
+  });
+
   on(WebcastEvent.MEMBER, (d) => {
     log('JOIN', `${who(d.user)} joined`);
-    emit({ type: 'join', user: who(d.user), nick: nick(d.user), userId: uid(d.user), viewers: d.memberCount ?? null });
+    emit({ type: 'join', user: who(d.user), nick: nick(d.user), userId: uid(d.user), viewers: Number(d.memberCount) || null });
   });
 }
 

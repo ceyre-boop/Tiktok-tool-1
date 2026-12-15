@@ -35,19 +35,19 @@
     <button data-mode="rocks">Rock Blaster</button>
     <button data-mode="girder">Girder Climb</button>
     <button data-mode="boss">Boss Fight</button>
+    <button data-mode="highway">Highway Cut-Up</button>
   </div>
 
   <h3>Soundboard (plays on stream)</h3>
   <div class="row" id="board"></div>
 
-  <h3>Switches</h3>
+  <h3>Switches (yellow = on)</h3>
   <div class="row">
-    <button id="battle" data-toggle="battle">⚔️ Battle mode</button>
-    <button id="voice" data-toggle="voice">🗣 Jarvis voice</button>
-    <button id="sfx" data-toggle="sfx">🔊 Sound effects</button>
-    <button id="pause" data-toggle="pause">⏸ Pause</button>
-    <button id="camSmall" data-toggle="camSmall">📷 Small cam</button>
+    <button class="go" id="allOff">🔇 Everything off</button>
+    <button id="allOn">🔊 Everything on</button>
   </div>
+  <div class="muted" style="margin:6px 0 10px">Everything off/on flips all talking, sounds and screen effects. Chat read-aloud, viewer count, battle, pause and cam keep their own switch.</div>
+  <div class="row" id="switches"></div>
   <div id="msg"></div>
 
   <h3>What earns (all rounds so far)</h3>
@@ -57,17 +57,23 @@
   </table>
 
   <script type="module">
-    import { SOUNDBOARD } from '/game/rules.js';
+    import { SOUNDBOARD, SWITCHES, defaultControl } from '/game/rules.js';
     const $ = (id) => document.getElementById(id);
     const msg = (t) => ($('msg').textContent = t);
-    let control = { battle: false, voice: true, paused: false };
+    let control = defaultControl();
+    const action = (key) => (key === 'paused' ? 'pause' : key);
     const show = () => {
-      $('battle').classList.toggle('on', control.battle);
-      $('voice').classList.toggle('on', control.voice);
-      $('sfx').classList.toggle('on', control.sfx !== false);
-      $('pause').classList.toggle('on', control.paused);
-      $('camSmall').classList.toggle('on', control.camSmall);
+      for (const key of Object.keys(SWITCHES)) $(`sw-${key}`).classList.toggle('on', control[key] ?? SWITCHES[key][1]);
     };
+    $('switches').replaceChildren(...Object.entries(SWITCHES).map(([key, [label]]) => {
+      const b = document.createElement('button');
+      b.id = `sw-${key}`;
+      b.textContent = label;
+      b.onclick = () => post({ action: action(key), value: !(control[key] ?? SWITCHES[key][1]) });
+      return b;
+    }));
+    $('allOff').onclick = () => post({ action: 'all', value: false });
+    $('allOn').onclick = () => post({ action: 'all', value: true });
     const post = (body) =>
       fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         .then((r) => r.json().then((j) => {
@@ -83,11 +89,7 @@
     }));
     document.querySelectorAll('[data-action]').forEach((b) => (b.onclick = () => post({ action: b.dataset.action })));
     document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => post({ action: 'mode', value: b.dataset.mode })));
-    document.querySelectorAll('[data-toggle]').forEach((b) => (b.onclick = () => {
-      const key = b.dataset.toggle === 'pause' ? 'paused' : b.dataset.toggle;
-      post({ action: b.dataset.toggle, value: !control[key] });
-    }));
-    fetch('/api/state').then((r) => r.json()).then((s) => { control = s.control; show(); });
+    fetch('/api/state').then((r) => r.json()).then((s) => { control = { ...defaultControl(), ...s.control }; show(); });
 
     function cell(text) { const td = document.createElement('td'); td.textContent = text; return td; }
     function loadStats() {

@@ -4,9 +4,10 @@
 //   the hook banner for new viewers (alternating with a no-pressure gift reminder) and the frame for
 //   Colin's camera. Chat is not drawn here: it covered viewers' own TikTok chat; it lives in side.js.
 //   ~$20/$50/$100 gifts get a full-screen takeover that freezes the game (hypeActive).
-// Gifts, kings and VIPs are also read aloud through voice.js.
+// Gifts, kings, VIPs and (in small rooms) new joiners are also read aloud through voice.js, with
+// lines picked from rules.js LINES so they don't repeat.
 
-import { ARENA, GIFT_REMINDERS, H, W, fmtTime, isHype, momentRank, momentTier, speakableName, tierColor } from './rules.js';
+import { ARENA, GIFT_REMINDERS, H, W, fillLine, fmtTime, greetPlan, isHype, momentRank, momentTier, pickLine, speakableName, tierColor } from './rules.js';
 import { COLORS, drawCrown, easeOut, font, panel, text } from './draw.js';
 
 const HOOK_AFTER_MS = 20_000;
@@ -56,6 +57,12 @@ export function createLayers({ fx, voice }) {
   let spot = null; // { kind, ..., age, life }
   let cracks = []; // break cracks drawn over everything for a while: { pts, age }
   let t = 0;
+  let viewers = null; // people watching now (TikTok room count), null until the first count
+  const opts = { greet: true, shoutouts: true, viewers: true }; // control page switches
+  const lastLine = new Map(); // pool -> last line said, so the next pick differs
+  let lastHiAt = 0;
+  const line = (pool, vars) => fillLine(pickLine(pool, lastLine), vars);
+  const shout = (pool, vars, prio = 3) => opts.shoutouts && voice.say(line(pool, vars), prio);
 
   // ---------- spotlight queue ----------
   function enqueueSpot(s) {
@@ -153,9 +160,9 @@ export function createLayers({ fx, voice }) {
         if (i >= 0) list.splice(i, 1);
       }
       enqueueSpot({ kind: m, comboId: e.comboId, e });
-      if (reached === 'big') voice.say(`${name}! ${e.gift}! Thank you!`, 3, { rate: 1.1 });
-      if (reached === 'break') voice.say(`Oh no! ${name} just broke Colin!`, 3, { rate: 1.08, pitch: 1.05 });
-      if (isHype(reached)) voice.say(`STOP EVERYTHING! ${name} just sent ${e.gift}! THANK YOU!`, 3, { rate: 1.05 });
+      if (reached === 'big') shout('big', { name, gift: e.gift });
+      if (reached === 'break') shout('break', { name, gift: e.gift });
+      if (isHype(reached)) shout('hype', { name, gift: e.gift });
     }
 
     // Status moments ride on the gift that caused them.
@@ -163,11 +170,11 @@ export function createLayers({ fx, voice }) {
       fx.popText(W / 2, ARENA.y + ARENA.h - 120, `🎉 ${e.user} joined the FAN CLUB`, tierColor('Fan'), 50);
     } else if (e.tierUp) {
       enqueueSpot({ kind: 'tierUp', e, tier: e.tierUp });
-      voice.say(`${name} just became a ${e.tierUp}!`, 3);
+      shout('tierUp', { name, tier: e.tierUp });
     }
     if (e.dethroned) {
       enqueueSpot({ kind: 'dethrone', from: e.dethroned.from, to: e.dethroned.to, e });
-      voice.say(`${speakableName(e.dethroned.to)} just stole the throne from ${speakableName(e.dethroned.from)}!`, 3);
+      if (opts.shoutouts) voice.say(`${speakableName(e.dethroned.to)} just stole the throne from ${speakableName(e.dethroned.from)}!`, 3);
     } else if (e.crowned) {
       enqueueSpot({ kind: 'crowned', e });
     }
@@ -183,10 +190,11 @@ export function createLayers({ fx, voice }) {
         voice.chat(e.user, e.text);
         return null;
       case 'join':
-        if (e.vip) {
-          enqueueSpot({ kind: 'vip', e, tier: e.tier });
-          voice.say(`${e.tier} ${speakableName(e.user)} has entered the room! Everybody show some love!`, 3);
-        }
+        if (e.viewers != null) setViewers(e.viewers);
+        greet(e);
+        return null;
+      case 'viewers':
+        setViewers(e.count);
         return null;
       case 'follow':
         fx.popText(W / 2, ARENA.y + ARENA.h - 60, `+ ${e.user} followed`, COLORS.cyan, 44);
@@ -194,6 +202,28 @@ export function createLayers({ fx, voice }) {
       default:
         return null;
     }
+  }
+
+  function setViewers(n) {
+    const v = Number(n);
+    if (Number.isFinite(v) && v >= 0) viewers = Math.round(v);
+  }
+
+  // VIPs get the red carpet; everyone else maybe a quick hi, depending on how full the room is.
+  function greet(e) {
+    if (e.vip) enqueueSpot({ kind: 'vip', e, tier: e.tier });
+    if (!opts.greet) return;
+    const plan = greetPlan(viewers);
+    const name = speakableName(e.user);
+    if (e.vip) {
+      const love = Math.random() < plan.loveChance ? ` ${line('love', { name })}` : '';
+      voice.say(`${line('vipEnter', { name, tier: e.tier })}${love}`, 3);
+      return;
+    }
+    const now = performance.now();
+    if (!name || now - lastHiAt < plan.hiGapMs) return;
+    lastHiAt = now;
+    voice.say(line('hi', { name }), 1);
   }
 
   /** A big centred banner from the engine (round start, results, votes). */
@@ -256,7 +286,8 @@ export function createLayers({ fx, voice }) {
     } else if (sub) {
       text(g, sub, mx + 248, ty + 112, { size: 36, color: '#fff', maxW: 460 });
     }
-    text(g, `💎 ${total.toLocaleString()} tonight`, mx + 248, ty + 152, { size: 22, color: COLORS.dim, weight: 700 });
+    const watching = opts.viewers && viewers != null ? `  ·  👀 ${viewers.toLocaleString()} watching` : '';
+    text(g, `💎 ${total.toLocaleString()} tonight${watching}`, mx + 248, ty + 152, { size: 26, color: watching ? '#fff' : COLORS.dim, weight: 800, maxW: 470 });
   }
 
   function drawMoments(g) {
@@ -354,8 +385,8 @@ export function createLayers({ fx, voice }) {
         text(g, `💎 ${e.value.toLocaleString()}`, W / 2, cy + 175, { size: 72, color: COLORS.cyan, glow: COLORS.cyan });
         break;
       case 'break':
-        text(g, '💥 COLIN IS BROKEN 💥', W / 2, cy - 260, { size: 84 * pulse, color: COLORS.red, stroke: '#000', glow: COLORS.red, maxW: 1020 });
-        text(g, 'BROKEN BY', W / 2, cy - 140, { size: 50, color: '#fff' });
+        text(g, '💥 MASSIVE GIFT 💥', W / 2, cy - 260, { size: 84 * pulse, color: COLORS.red, stroke: '#000', glow: COLORS.red, maxW: 1020 });
+        text(g, 'SENT BY', W / 2, cy - 140, { size: 50, color: '#fff' });
         name(e.user, cy - 20, 140);
         text(g, giftLine(e), W / 2, cy + 120, { size: 64, color: '#fff', stroke: '#000', maxW: 980 });
         text(g, `💎 ${e.value.toLocaleString()}`, W / 2, cy + 220, { size: 84, color: COLORS.gold, glow: COLORS.gold });
@@ -505,6 +536,13 @@ export function createLayers({ fx, voice }) {
     /** Every rule of the current game, as big as fits beside the camera; call before drawMoments so gift bursts show on top. */
     drawRules: (g) => rules.length && drawRulesBox(g),
     setCam,
+    /** Control-page switches: greet, shoutouts, viewers. */
+    setOptions(o = {}) {
+      for (const k of Object.keys(opts)) if (typeof o[k] === 'boolean') opts[k] = o[k];
+    },
+    get viewers() {
+      return viewers;
+    },
     setHook: (s) => (hookText = s || ''),
     setRules: (lines) => (rules = Array.isArray(lines) ? lines : []),
     king: () => throne,
@@ -518,6 +556,7 @@ export function createLayers({ fx, voice }) {
     restore(state) {
       total = state.total || 0;
       throne = state.throne || null;
+      if (state.viewers != null) setViewers(state.viewers);
     },
     /** Pretend a gift just happened (round start) so the hook waits a bit. */
     touch() {

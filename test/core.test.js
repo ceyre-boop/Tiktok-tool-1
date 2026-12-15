@@ -8,7 +8,7 @@ import { createSession } from '../src/session.js';
 import { modeStats, startOverlayServer } from '../src/server.js';
 import {
   PLAY_MODES, PUNISHMENTS, leastRecent, momentTier, roundPoints, skipsAvailable, parseVote, punishmentOptions, speakableChat, speakableName,
-  tallyVotes, voteOptions, winningOption,
+  tallyVotes, voteOptions, winningOption, SWITCHES, SOUND_AND_FX, LINES, fillLine, pickLine, greetPlan,
 } from '../public/game/rules.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'se-test-'));
@@ -30,7 +30,7 @@ test('votes: digits at the start count, the king counts 3x, ties go to the earli
 test('rotation: the vote never offers the game just played; least recent comes next', () => {
   assert.deepEqual(voteOptions('maze'), PLAY_MODES.filter((m) => m !== 'maze').slice(0, 3));
   // least recently played come first, so every game gets offered
-  assert.deepEqual(voteOptions('maze', ['bugstorm', 'rocks', 'maze']), ['girder', 'boss', 'bugstorm']);
+  assert.deepEqual(voteOptions('maze', ['bugstorm', 'rocks', 'maze']), ['girder', 'boss', 'highway']);
   assert.ok(!voteOptions('boss').includes('boss'));
   assert.equal(leastRecent([]), PLAY_MODES[0]);
   assert.equal(leastRecent(['maze', 'boss', 'rocks'], ['maze', 'boss', 'rocks', 'girder']), 'girder');
@@ -38,6 +38,28 @@ test('rotation: the vote never offers the game just played; least recent comes n
   assert.equal(leastRecent([PLAY_MODES[0]]), PLAY_MODES[1]);
   assert.notDeepEqual(punishmentOptions(0), punishmentOptions(1));
   assert.equal(new Set(punishmentOptions(5)).size, 3);
+});
+
+test('Jarvis lines: varied, filled in, never the same line twice in a row', () => {
+  for (const pool of ['vipEnter', 'love', 'hi', 'big', 'break', 'hype', 'tierUp']) assert.ok(LINES[pool].length >= 4, pool);
+  const last = new Map();
+  let prev = null;
+  for (let i = 0; i < 200; i++) {
+    const l = pickLine('vipEnter', last);
+    assert.notEqual(l, prev);
+    prev = l;
+  }
+  assert.equal(fillLine('{name} sent a {gift}!', { name: 'Amy', gift: 'Rose' }), 'Amy sent a Rose!');
+  // "broke Colin" is Colin's own line for truly insane nights, never Jarvis's
+  assert.ok(!JSON.stringify(LINES).match(/\bbr(o|ea)ke\b/i));
+});
+
+test('greetings get quieter as the room fills up', () => {
+  const small = greetPlan(5), mid = greetPlan(40), big = greetPlan(300);
+  assert.deepEqual(greetPlan(null), small);
+  assert.ok(small.hiGapMs < mid.hiGapMs && mid.hiGapMs < big.hiGapMs);
+  assert.ok(small.loveChance > mid.loveChance && mid.loveChance > big.loveChance);
+  assert.equal(big.hiGapMs, Infinity, 'a full room gets no "hi" for every joiner');
 });
 
 test('gift moments and tiers have the agreed thresholds', () => {
@@ -150,6 +172,24 @@ test('server: control, round and stats endpoints', async () => {
     assert.equal((await (await post('/api/control', { action: 'sfx', value: false })).json()).sfx, false);
     assert.equal((await post('/api/control', { action: 'sound', value: 'airhorn' })).status, 200);
     assert.equal((await post('/api/control', { action: 'sound', value: 'not-a-sound' })).status, 400);
+    // every switch on the control page, plus Everything off / on
+    assert.equal((await post('/api/control', { action: 'readChat', value: 'yes' })).status, 400);
+    assert.equal((await post('/api/control', { action: 'nope', value: true })).status, 400);
+    assert.equal((await post('/api/control', { action: 'toString', value: true })).status, 400);
+    assert.equal((await (await post('/api/control', { action: 'readChat', value: true })).json()).readChat, true);
+    const off = await (await post('/api/control', { action: 'all', value: false })).json();
+    for (const k of SOUND_AND_FX) assert.equal(off[k], false, k);
+    assert.equal(off.readChat, true, 'Everything off leaves chat read-aloud alone');
+    assert.equal(off.paused, true, 'and leaves pause alone');
+    const on = await (await post('/api/control', { action: 'all', value: true })).json();
+    for (const k of SOUND_AND_FX) assert.equal(on[k], true, k);
+    assert.deepEqual(Object.keys(on).sort(), Object.keys(SWITCHES).sort());
+    assert.equal((await post('/api/control', { action: 'mode', value: 'highway' })).status, 200);
+    // the viewer count reaches the state the overlay restores from
+    srv.broadcast({ type: 'viewers', count: 42 });
+    assert.equal((await (await fetch(`${base}/api/state`)).json()).viewers, 42);
+    srv.broadcast({ type: 'join', user: '@x', userId: '9', viewers: 57 });
+    assert.equal((await (await fetch(`${base}/api/state`)).json()).viewers, 57);
 
     const mp3 = await fetch(`${base}/api/tts?text=${encodeURIComponent('  Chat.   Destroy him. ')}`);
     assert.equal(mp3.status, 200);

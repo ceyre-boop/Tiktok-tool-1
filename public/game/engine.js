@@ -6,7 +6,7 @@
 // Battle mode (control page) pauses the games for a real TikTok battle.
 // Stream events arrive over the local WebSocket from src/server.js.
 
-import { ARENA, H, W, leastRecent, roundPoints, skipsAvailable, parseVote, punishmentOptions, tallyVotes, voteOptions, winningOption, tierColor, speakableName, soundById, pickTaunt, TAUNTS, TAUNT_QUIET_MS } from './rules.js';
+import { ARENA, H, W, leastRecent, roundPoints, skipsAvailable, parseVote, punishmentOptions, tallyVotes, voteOptions, winningOption, tierColor, speakableName, soundById, pickTaunt, TAUNTS, TAUNT_QUIET_MS, SWITCHES, defaultControl } from './rules.js';
 import { COLORS, bar, drawColin, font, panel, text } from './draw.js';
 import { createFx } from './fx.js';
 import { createVoice } from './voice.js';
@@ -14,13 +14,14 @@ import { createSound } from './sound.js';
 import { createLayers } from './layers.js';
 import { createSide } from './side.js';
 import boss from './modes/boss.js';
+import highway from './modes/highway.js';
 import battle from './modes/battle.js';
 import bugstorm from './modes/bugstorm.js';
 import maze from './modes/maze.js';
 import rocks from './modes/rocks.js';
 import girder from './modes/girder.js';
 
-const MODES = { bugstorm, maze, rocks, girder, boss, battle };
+const MODES = { bugstorm, maze, rocks, girder, boss, highway, battle };
 const INTRO_MS = 3500;
 const RESULT_MS = 5500;
 const VOTE_MS = 15_000;
@@ -304,8 +305,7 @@ function handle(msg) {
       side.restore(msg);
       paused = !!msg.control?.paused;
       layers.setCam(msg.control?.camSmall ? 'small' : 'big');
-      voice.setEnabled(msg.control?.voice !== false);
-      sound.setEnabled(msg.control?.sfx !== false);
+      applySwitches(msg.control);
       if (msg.control?.battle && phase !== 'idle') setBattle(true);
       else battleOn = !!msg.control?.battle;
       break;
@@ -322,12 +322,29 @@ function handle(msg) {
     case 'follow':
       handleEvent(msg);
       break;
+    case 'viewers':
+      layers.onEvent(msg);
+      break;
   }
 }
 
-function onControl({ action, value }) {
-  if (action === 'voice') return voice.setEnabled(value);
-  if (action === 'sfx') return sound.setEnabled(value);
+// Control-page on/off switches (rules.js SWITCHES). Missing keys fall back to their defaults.
+let switches = defaultControl();
+function applySwitches(c = {}) {
+  switches = { ...defaultControl(), ...switches, ...pickBools(c) };
+  voice.setEnabled(switches.voice);
+  voice.setReadChat(switches.readChat);
+  sound.setEnabled(switches.sfx);
+  sound.setGiftEnabled(switches.giftSfx);
+  fx.setEnabled(switches.fx);
+  layers.setOptions(switches);
+}
+const pickBools = (c) => Object.fromEntries(Object.entries(c || {}).filter(([, v]) => typeof v === 'boolean'));
+
+function onControl({ action, value, control }) {
+  if (control) applySwitches(control);
+  if (Object.hasOwn(SWITCHES, action) && !['battle', 'paused', 'camSmall'].includes(action)) return;
+  if (action === 'all') return;
   if (action === 'sound') return playBoard(value);
   if (action === 'camSmall') return layers.setCam(value ? 'small' : 'big');
   if (action === 'pause') return void (paused = value);
@@ -395,7 +412,7 @@ function update(dt) {
   else if (phase === 'play' && inst) {
     safe(() => inst.update(dt));
     // Quiet game: Jarvis needles chat.
-    if (mode.id !== 'battle' && ms > 10_000 && voice.quietMs > TAUNT_QUIET_MS) {
+    if (switches.taunts && mode.id !== 'battle' && ms > 10_000 && voice.quietMs > TAUNT_QUIET_MS) {
       lastTaunt = pickTaunt(lastTaunt, mode.taunts || TAUNTS);
       voice.say(lastTaunt, 1);
     }

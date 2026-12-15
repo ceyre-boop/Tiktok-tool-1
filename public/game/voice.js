@@ -4,14 +4,13 @@
 // A small priority queue: big moments cut in, chat is sampled so it never runs minutes behind.
 //   prio 3 = BREAK / VIP entrance / dethroned / tier up  (interrupts anything lower)
 //   prio 2 = gifts, round start and end, vote results
-//   prio 1 = taunts, chat (chat reading is off: Colin found a voice reading every line annoying)
+//   prio 1 = taunts, chat (chat reading is off by default; '💬 Read chat aloud' on the control page)
 
 import { speakableChat, speakableName } from './rules.js';
 
 const CHAT_GAP_MS = 3500;
 const MAX_QUEUE = 4;
 const REPEAT_MS = 20_000; // the same line twice within 20s is dropped
-const READ_CHAT = false;
 const STALE_MS = 8000; // a line still waiting after this is dropped (prio < 3); render takes ~1s
 const STUCK_MS = 20_000;
 
@@ -20,6 +19,7 @@ export const ttsUrl = (text) => `/api/tts?text=${encodeURIComponent(text)}`;
 export function createVoice() {
   const canPlay = typeof Audio !== 'undefined';
   let enabled = true;
+  let readChat = false;
   let unlocked = false; // Chrome only plays sound after one click or key on the page
   let current = null; // { prio, at, audio }
   const queue = []; // { text, prio, queuedAt }
@@ -96,7 +96,7 @@ export function createVoice() {
     say,
     /** Read a chat line aloud, rate-limited. */
     chat(user, msg) {
-      if (!READ_CHAT) return;
+      if (!readChat) return;
       const t = speakableChat(msg);
       if (!t) return;
       const now = performance.now();
@@ -107,6 +107,9 @@ export function createVoice() {
     unlock() {
       unlocked = true;
       next();
+    },
+    setReadChat(on) {
+      readChat = !!on;
     },
     setEnabled(on) {
       enabled = !!on;

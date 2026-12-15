@@ -113,7 +113,14 @@ export async function run({
   const emit = (ev, data) => !stopped && source.emit(ev, data);
   const chat = (u, content) => emit(WebcastEvent.CHAT, { user: P[u], content, emotes: [] });
   const like = (u, count) => emit(WebcastEvent.LIKE, { user: P[u], count, total: 0 });
-  const join = (u) => emit(WebcastEvent.MEMBER, { user: P[u], memberCount: 40 });
+  // A room that drifts between ~5 and ~80 viewers, so the small/medium/big greeting plans all show.
+  let viewers = 8;
+  const join = (u) => emit(WebcastEvent.MEMBER, { user: P[u], memberCount: viewers });
+  const roomTimer = setInterval(() => {
+    viewers = Math.max(3, Math.min(90, Math.round(viewers + rand(-6, 9))));
+    emit(WebcastEvent.ROOM_USER, { viewerCount: viewers });
+  }, 5000);
+  roomTimer.unref();
   const follow = (u) => emit(WebcastEvent.FOLLOW, { user: P[u] });
   async function gift(u, g, n = 1) {
     const groupId = String(++group);

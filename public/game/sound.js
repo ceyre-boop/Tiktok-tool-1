@@ -8,6 +8,7 @@ export function createSound() {
   let ac = null;
   let master = null;
   let enabled = true;
+  let giftOn = true; // gift sounds only (control page '🌹 Gift sounds')
   let noiseBuf = null;
   const lastAt = new Map(); // throttle per sound
   const log = [];
@@ -71,23 +72,14 @@ export function createSound() {
         for (const f of [311, 466, 622]) for (const d of [-4, 4]) tone('sawtooth', f + d, s, k === 2 ? 0.75 : 0.26, 0.07, { attack: 0.02 });
       }
     },
-    siren(t) {
-      const o = ac.createOscillator();
-      const lfo = ac.createOscillator();
-      const depth = ac.createGain();
-      const gn = ac.createGain();
-      o.type = 'square';
-      o.frequency.value = 900;
-      lfo.frequency.value = 2.2;
-      depth.gain.value = 320;
-      lfo.connect(depth).connect(o.frequency);
-      gn.gain.setValueAtTime(0.0001, t);
-      gn.gain.exponentialRampToValueAtTime(0.09, t + 0.05);
-      gn.gain.setValueAtTime(0.09, t + 1.7);
-      gn.gain.exponentialRampToValueAtTime(0.0001, t + 2);
-      o.connect(gn).connect(master);
-      o.start(t); lfo.start(t);
-      o.stop(t + 2.05); lfo.stop(t + 2.05);
+    thunder(t) {
+      // A sharp crack right away, then a long rolling rumble (the startle, then the weight).
+      noise(t, 0.12, 0.9, { type: 'highpass', freq: 1800 });
+      noise(t + 0.02, 0.35, 0.8, { type: 'lowpass', freq: 5000, to: 600 });
+      thump(t, 70, 1);
+      noise(t + 0.08, 2.6, 0.75, { type: 'lowpass', freq: 700, to: 60, q: 0.5 });
+      noise(t + 0.6, 1.8, 0.45, { type: 'lowpass', freq: 300, to: 50, q: 0.5 });
+      thump(t + 0.5, 50, 0.7);
     },
     fanfare(t) {
       const notes = [[523, 0], [523, 0.12], [523, 0.24], [659, 0.36], [784, 0.62], [1047, 0.9]];
@@ -117,6 +109,7 @@ export function createSound() {
     crash(t) { noise(t, 0.5, 0.5, { type: 'lowpass', freq: 3000, to: 200 }); thump(t, 80, 0.8); tone('square', 180, t, 0.2, 0.08, { to: 60 }); },
     skid(t) { noise(t, 0.5, 0.18, { freq: 2600, to: 1800, q: 8 }); },
     zap(t) { tone('sawtooth', 1200, t, 0.18, 0.15, { to: 200 }); },
+    honk(t) { tone('square', 415, t, 0.32, 0.12); tone('square', 523, t, 0.32, 0.1); },
   };
 
   function play(id, { throttleMs = 0 } = {}) {
@@ -140,11 +133,15 @@ export function createSound() {
     ids: Object.keys(SOUNDS),
     /** A gift came in: louder sound for a bigger moment. */
     gift(reached) {
+      if (!giftOn) return false;
       if (reached === 'hype20' || reached === 'hype50' || reached === 'hype100') return play('fanfare');
-      if (reached === 'break') return play('siren');
+      if (reached === 'break') return play('thunder');
       if (reached === 'big') return play('airhorn');
       if (reached === 'medium') return play('chime', { throttleMs: 300 });
       return play('coin', { throttleMs: 120 });
+    },
+    setGiftEnabled(on) {
+      giftOn = !!on;
     },
     unlock() {
       if (ctx() && ac.state !== 'running') ac.resume().catch(() => {});

@@ -12,10 +12,12 @@ export function createFx() {
   let shakeAmt = 0;
   let flashColor = '#fff';
   let flashAmt = 0;
+  let on = true; // control page '✨ Screen flashes & shake' (floating text always shows)
 
   return {
     /** Particles flying out of (x, y). */
     burst(x, y, color, n = 24, speed = 900) {
+      if (!on) return;
       for (let i = 0; i < n && parts.length < MAX_PARTICLES; i++) {
         const a = Math.random() * Math.PI * 2;
         const v = speed * (0.3 + Math.random() * 0.7);
@@ -36,11 +38,17 @@ export function createFx() {
       if (pops.length > 40) pops.shift();
     },
     shake(amount = 0.5) {
+      if (!on) return;
       shakeAmt = Math.min(1.5, shakeAmt + amount);
     },
     flash(color = '#fff', amount = 0.4) {
+      if (!on) return;
       flashColor = color;
       flashAmt = Math.min(0.9, Math.max(flashAmt, amount));
+    },
+    setEnabled(v) {
+      on = !!v;
+      if (!on) { parts.length = 0; shakeAmt = 0; flashAmt = 0; }
     },
     update(dt) {
       for (let i = parts.length - 1; i >= 0; i--) {

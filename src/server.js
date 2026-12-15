@@ -12,13 +12,13 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { createGifterBook, VIP_TIERS } from './gifters.js';
 import { createSession } from './session.js';
 import { createTts, cleanTtsText } from './tts.js';
-import { SOUNDBOARD, TAUNTS, soundById } from '../public/game/rules.js';
+import { SOUNDBOARD, SOUND_AND_FX, SWITCHES, TAUNTS, defaultControl, soundById } from '../public/game/rules.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
 const CHAT_KEEP = 80; // the side chat panel shows these after a reload
 const GIFTS_KEEP = 300; // the side gift list (one entry per combo), so nobody is missed after a reload
-export const MODES = ['bugstorm', 'maze', 'rocks', 'girder', 'boss', 'battle'];
+export const MODES = ['bugstorm', 'maze', 'rocks', 'girder', 'boss', 'highway', 'battle'];
 
 export const FORM_ROUNDS = 10;
 export const MAX_LEVEL = 5;
@@ -80,7 +80,8 @@ export function startOverlayServer({
     gifts: [],
     throne: null,
     top: [],
-    control: { battle: false, voice: true, sfx: true, paused: false, camSmall: false },
+    viewers: null,
+    control: defaultControl(),
   };
 
   const app = express();
@@ -93,17 +94,19 @@ export function startOverlayServer({
   //   next            end this round now (or skip the result / close the vote)
   //   mode  <id>      start this game now (the current round is dropped)
   //   battle <bool>   battle mode on/off (pauses the games, shoutouts + MVP board)
-  //   voice <bool>    Jarvis voice on/off
-  //   sfx <bool>      sound effects (gift sounds, soundboard) on/off
+  //   <switch> <bool> any rules.js SWITCHES key (voice, readChat, greet, shoutouts, taunts, sfx,
+  //                   giftSfx, fx, viewers, battle, camSmall; 'pause' sets paused)
+  //   all <bool>      every sound + screen-effect switch at once (rules.js SOUND_AND_FX)
   //   sound <id>      play one soundboard sound now (rules.js SOUNDBOARD)
-  //   pause <bool>    freeze the game
   app.post('/api/control', (req, res) => {
     const { action, value } = req.body || {};
     if (action === 'mode' && !MODES.includes(value)) return res.status(400).json({ error: 'unknown mode' });
     if (action === 'sound' && !soundById(value)) return res.status(400).json({ error: 'unknown sound' });
-    if (['battle', 'voice', 'sfx', 'pause', 'camSmall'].includes(action)) {
+    const key = action === 'pause' ? 'paused' : action;
+    if (key === 'all' || (Object.hasOwn(SWITCHES, key) && key !== 'paused') || action === 'pause') {
       if (typeof value !== 'boolean') return res.status(400).json({ error: `${action} needs true or false` });
-      state.control[action === 'pause' ? 'paused' : action] = value;
+      if (key === 'all') for (const k of SOUND_AND_FX) state.control[k] = value;
+      else state.control[key] = value;
     } else if (!['next', 'mode', 'sound'].includes(action)) {
       return res.status(400).json({ error: 'unknown action' });
     }
@@ -172,6 +175,8 @@ export function startOverlayServer({
   // Called by listen.js for every normalized event. Adds tier / throne / VIP info, then sends.
   function broadcast(evt) {
     const key = evt.userId ?? evt.user;
+    if (evt.type === 'viewers') state.viewers = evt.count;
+    else if (evt.type === 'join' && Number.isFinite(evt.viewers)) state.viewers = evt.viewers;
     if (evt.type === 'gift') {
       if (typeof evt.total === 'number') state.total = evt.total;
       const delta = evt.delta > 0 ? evt.delta : 0;

@@ -62,7 +62,7 @@ export function winningOption(counts, fallback = 0) {
 }
 
 // ---------- round flow ----------
-export const PLAY_MODES = ['bugstorm', 'maze', 'rocks', 'girder', 'boss'];
+export const PLAY_MODES = ['bugstorm', 'maze', 'rocks', 'girder', 'boss', 'highway'];
 /** The 3 modes to offer in the next-mode vote: never the one just played, least recently played
  * first (history = mode ids, oldest first), so every game comes around. */
 export function voteOptions(justPlayed, history = []) {
@@ -156,7 +156,7 @@ export const SOUNDBOARD = [
   { id: 'buzzer', label: '❌ Wrong buzzer', sfx: 'buzzer' },
   { id: 'ding', label: '✅ Ding', sfx: 'ding' },
   { id: 'womp', label: '📉 Womp womp', sfx: 'womp' },
-  { id: 'siren', label: '🚨 Siren', sfx: 'siren' },
+  { id: 'thunder', label: '⚡ Thunder', sfx: 'thunder' },
   { id: 'boom', label: '💥 Boom', sfx: 'boom' },
   { id: 'whoosh', label: '💨 Whoosh', sfx: 'whoosh' },
   { id: 'fanfare', label: '🎺 Fanfare', sfx: 'fanfare' },
@@ -189,3 +189,98 @@ export function pickTaunt(prev, list = TAUNTS, rnd = Math.random) {
   const pool = list.filter((t) => t !== prev);
   return pool[Math.floor(rnd() * pool.length)] || list[0];
 }
+
+// ---------- Jarvis line variety (Colin 2026-12-14: "it can't be too repetitive") ----------
+// {name} {tier} {gift} are filled in by fillLine. A line is never picked twice in a row per pool.
+export const LINES = {
+  vipEnter: [
+    '{tier} {name} has entered the room.',
+    'Make way. {tier} {name} just walked in.',
+    '{name} is here. {tier} status. Act accordingly.',
+    'Heads up. {tier} {name} just pulled up.',
+    'The {tier} has arrived. Welcome back, {name}.',
+    'Everybody sit up straight. {name} is in the building.',
+    '{name}! The {tier} returns.',
+    'Red carpet out. {tier} {name} is here.',
+  ],
+  // Said after a VIP entrance only in small rooms, and not every time.
+  love: ['Everybody show some love!', 'Chat, say hi!', 'Hearts in the chat for {name}.', 'Give them a proper welcome, chat.'],
+  hi: [
+    'Hey {name}.',
+    'What is up, {name}.',
+    'Welcome in, {name}.',
+    'Yo, {name}.',
+    '{name}, pull up a chair.',
+    '{name} just joined. Say hi.',
+    'Look who it is. {name}.',
+    '{name}, you are just in time.',
+  ],
+  big: [
+    '{name}! {gift}! Thank you!',
+    '{name} with the {gift}! Huge!',
+    'A {gift} from {name}. Respect.',
+    '{name} just dropped a {gift}. Colin is shaking.',
+    'Big {gift} from {name}! Chat, look at that.',
+  ],
+  // 500+ coins. Never "broke Colin": that line is Colin's own, for truly insane nights (2026-12-14).
+  break: [
+    '{name}! {gift}! That is massive!',
+    'Whoa. {name} with the {gift}. Thank you!',
+    '{name} came to play. {gift}!',
+    'Chat, did you see that? {name}! {gift}!',
+  ],
+  hype: [
+    'STOP EVERYTHING! {name} just sent {gift}! THANK YOU!',
+    'Are you serious? {name}! {gift}! Thank you!',
+    '{name} just sent {gift}! This stream is officially legendary!',
+    'Somebody check on Colin. {name} just sent {gift}!',
+  ],
+  tierUp: [
+    '{name} just became a {tier}!',
+    '{name} leveled up. {tier}!',
+    'New {tier} in the house. {name}!',
+    'Promotion! {name} is now a {tier}.',
+  ],
+};
+
+export function fillLine(line, vars = {}) {
+  return String(line).replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? '')).replace(/\s+/g, ' ').trim();
+}
+
+/** Picks a line from a pool, never the same as last time for that pool. last: Map(pool -> line). */
+export function pickLine(pool, last, rnd = Math.random) {
+  const list = LINES[pool] || [];
+  const line = pickTaunt(last?.get(pool), list, rnd);
+  last?.set(pool, line);
+  return line;
+}
+
+// How Jarvis greets people, by how many are watching (Colin: "it really depends on how many
+// people are in the room"). viewers null = unknown, treated as a small room.
+//   small  (<= 15): say hi to regular joiners (one every 8s at most); VIPs + a love call half the time
+//   medium (<= 60): hi to a regular joiner at most every 30s; VIPs, love call a quarter of the time
+//   big    (> 60):  no regular hellos; VIP entrance line only
+export function greetPlan(viewers) {
+  const v = Number(viewers);
+  if (!Number.isFinite(v) || v <= 15) return { room: 'small', hiGapMs: 8_000, loveChance: 0.5 };
+  if (v <= 60) return { room: 'medium', hiGapMs: 30_000, loveChance: 0.25 };
+  return { room: 'big', hiGapMs: Infinity, loveChance: 0 };
+}
+
+// Control-page on/off switches. key -> [label, default]. 'all' flips the SOUND_AND_FX group.
+export const SWITCHES = {
+  voice: ['🗣 Jarvis voice (all talking)', true],
+  readChat: ['💬 Read chat aloud', false],
+  greet: ['👋 Greet people joining', true],
+  shoutouts: ['🎁 Gift shoutouts', true],
+  taunts: ['😈 Trash talk', true],
+  sfx: ['🔊 Sound effects (all)', true],
+  giftSfx: ['🌹 Gift sounds', true],
+  fx: ['✨ Screen flashes & shake', true],
+  viewers: ['👀 Show viewer count', true],
+  battle: ['⚔️ Battle mode', false],
+  paused: ['⏸ Pause', false],
+  camSmall: ['📷 Small cam', false],
+};
+export const SOUND_AND_FX = ['voice', 'greet', 'shoutouts', 'taunts', 'sfx', 'giftSfx', 'fx'];
+export const defaultControl = () => Object.fromEntries(Object.entries(SWITCHES).map(([k, [, on]]) => [k, on]));
