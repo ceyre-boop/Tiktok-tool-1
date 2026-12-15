@@ -11,6 +11,8 @@ import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createGifterBook, VIP_TIERS } from './gifters.js';
 import { createSession } from './session.js';
+import { createTts, cleanTtsText } from './tts.js';
+import { SOUNDBOARD, TAUNTS, soundById } from '../public/game/rules.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
@@ -66,6 +68,7 @@ export function startOverlayServer({
   port = Number(process.env.PORT) || 4370,
   host = '127.0.0.1',
   dataDir = process.env.DATA_DIR || path.join(root, 'data'),
+  tts = createTts({ cacheDir: path.join(root, 'data', 'tts-cache') }), // shared by the live and fake servers
 } = {}) {
   const book = createGifterBook({ file: path.join(dataDir, 'gifters.json') });
   const session = createSession();
@@ -77,7 +80,7 @@ export function startOverlayServer({
     gifts: [],
     throne: null,
     top: [],
-    control: { battle: false, voice: true, paused: false, camSmall: false },
+    control: { battle: false, voice: true, sfx: true, paused: false, camSmall: false },
   };
 
   const app = express();
@@ -90,15 +93,18 @@ export function startOverlayServer({
   //   next            end this round now (or skip the result / close the vote)
   //   mode  <id>      start this game now (the current round is dropped)
   //   battle <bool>   battle mode on/off (pauses the games, shoutouts + MVP board)
-  //   voice <bool>    text-to-speech on/off
+  //   voice <bool>    Jarvis voice on/off
+  //   sfx <bool>      sound effects (gift sounds, soundboard) on/off
+  //   sound <id>      play one soundboard sound now (rules.js SOUNDBOARD)
   //   pause <bool>    freeze the game
   app.post('/api/control', (req, res) => {
     const { action, value } = req.body || {};
     if (action === 'mode' && !MODES.includes(value)) return res.status(400).json({ error: 'unknown mode' });
-    if (['battle', 'voice', 'pause', 'camSmall'].includes(action)) {
+    if (action === 'sound' && !soundById(value)) return res.status(400).json({ error: 'unknown sound' });
+    if (['battle', 'voice', 'sfx', 'pause', 'camSmall'].includes(action)) {
       if (typeof value !== 'boolean') return res.status(400).json({ error: `${action} needs true or false` });
       state.control[action === 'pause' ? 'paused' : action] = value;
-    } else if (!['next', 'mode'].includes(action)) {
+    } else if (!['next', 'mode', 'sound'].includes(action)) {
       return res.status(400).json({ error: 'unknown action' });
     }
     send({ type: 'control', action, value, control: state.control });
@@ -128,6 +134,18 @@ export function startOverlayServer({
     fs.appendFileSync(roundsFile, `${JSON.stringify(r)}\n`);
     res.json({ ok: true });
   });
+
+  // Jarvis voice: the mp3 for one line (rendered on this Mac, cached in data/tts-cache).
+  app.get('/api/tts', (req, res) => {
+    const text = cleanTtsText(req.query.text);
+    if (!text) return res.status(400).json({ error: 'text needed' });
+    tts.render(text).then(
+      (file) => res.type('audio/mpeg').set('cache-control', 'public, max-age=86400').sendFile(file),
+      (err) => res.status(503).json({ error: err.message }),
+    );
+  });
+  // Fixed lines are rendered at start-up so they play with no wait.
+  tts.warm([...SOUNDBOARD.filter((s) => s.say).map((s) => s.say), ...TAUNTS]);
 
   app.get('/api/stats', (_req, res) => res.json(modeStats(readRounds(roundsFile))));
   app.get('/api/form', (_req, res) => res.json(colinForm(readRounds(roundsFile))));
@@ -198,6 +216,7 @@ export function startOverlayServer({
         book.flush();
         for (const ws of wss.clients) ws.terminate();
         wss.close();
+        tts.close();
         server.close(() => r());
       }),
   };

@@ -6,10 +6,11 @@
 // Battle mode (control page) pauses the games for a real TikTok battle.
 // Stream events arrive over the local WebSocket from src/server.js.
 
-import { ARENA, H, W, leastRecent, roundPoints, skipsAvailable, parseVote, punishmentOptions, tallyVotes, voteOptions, winningOption, tierColor, speakableName } from './rules.js';
+import { ARENA, H, W, leastRecent, roundPoints, skipsAvailable, parseVote, punishmentOptions, tallyVotes, voteOptions, winningOption, tierColor, speakableName, soundById, pickTaunt, TAUNTS, TAUNT_QUIET_MS } from './rules.js';
 import { COLORS, bar, drawColin, font, panel, text } from './draw.js';
 import { createFx } from './fx.js';
 import { createVoice } from './voice.js';
+import { createSound } from './sound.js';
 import { createLayers } from './layers.js';
 import { createSide } from './side.js';
 import boss from './modes/boss.js';
@@ -46,6 +47,7 @@ const presses = new Set();
 addEventListener('keydown', (ev) => {
   const code = KEYMAP[ev.code] || ev.code;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) ev.preventDefault();
+  sound.unlock();
   if (!keys.has(code)) presses.add(code);
   keys.add(code);
   if (phase === 'idle') start();
@@ -54,11 +56,17 @@ addEventListener('keydown', (ev) => {
 });
 addEventListener('keyup', (ev) => keys.delete(KEYMAP[ev.code] || ev.code));
 addEventListener('blur', () => keys.clear());
+addEventListener('pointerdown', () => {
+  sound.unlock();
+  voice.unlock();
+});
 canvas.addEventListener('pointerdown', () => phase === 'idle' && start());
 
 // ---------- show state ----------
 const fx = createFx();
 const voice = createVoice();
+const sound = createSound();
+let lastTaunt = null;
 const layers = createLayers({ fx, voice });
 const side = createSide();
 let phase = 'idle'; // idle | intro | play | result | vote | punish | ready
@@ -112,6 +120,7 @@ function makeCtx() {
     pressed: (code) => presses.has(code),
     fx,
     say: (s, prio = 2, opts) => voice.say(s, prio, opts),
+    sound: (id, opts) => sound.play(id, opts),
     king: () => layers.king(),
     level: form.level, // 0..5: how hard to make it, from Colin's recent wins
     end: (r) => {
@@ -134,7 +143,8 @@ function startMode(id) {
   layers.setRules(mode.howTo);
   layers.touch();
   setPhase('intro');
-  voice.say(id === 'battle' ? 'Battle mode! Every gift gets a shoutout!' : `Next game: ${mode.title}!`, 2);
+  sound.play('whoosh');
+  voice.say(id === 'battle' ? 'Battle mode! Every gift gets a shoutout!' : `Next game: ${mode.title}. Chat, show him no mercy.`, 2);
 }
 
 function postRound(winner) {
@@ -179,7 +189,9 @@ function finishRound(r) {
   setPhase('result');
   fx.flash(result.winner === 'colin' ? COLORS.gold : COLORS.pink, 0.5);
   for (let i = 0; i < 4; i++) fx.burst(200 + i * 230, ARENA.y + 400, null, 26, 1100);
-  const said = result.winner === 'colin' ? 'Colin wins this one!' : result.winner === 'chat' ? 'Chat wins! Colin loses!' : '';
+  if (result.winner === 'colin') sound.play('fanfare');
+  else if (result.winner === 'chat') sound.play('womp');
+  const said = result.winner === 'colin' ? 'Colin wins this one. Chat, that was embarrassing.' : result.winner === 'chat' ? 'Chat wins! Colin is cooked!' : '';
   voice.say(`${said} ${result.mvp ? `M V P: ${speakableName(result.mvp)}!` : ''}`.trim(), 3);
 }
 
@@ -193,6 +205,7 @@ function abortRound() {
 function startVote() {
   if (result?.winner === 'chat') {
     vote = { kind: 'punish', options: punishmentOptions(punishCounter++), votes: new Map() };
+    sound.play('drumroll');
     voice.say('Colin lost. Chat, pick his punishment! Type 1, 2 or 3.', 2);
   } else {
     vote = { kind: 'mode', options: voteOptions(lastPlayed, history), votes: new Map() };
@@ -206,6 +219,7 @@ function endVote() {
   const i = winningOption(counts, 0);
   if (vote.kind === 'punish') {
     punishment = vote.options[i];
+    sound.play('buzzer');
     voice.say(`Chat has spoken. Colin must: ${punishment}!`, 3);
     vote = null;
     skipped = false;
@@ -235,6 +249,7 @@ function useSkip() {
   skipped = true;
   saveSkip();
   fx.flash(COLORS.gold, 0.6);
+  sound.play('ding');
   for (let i = 0; i < 5; i++) fx.burst(150 + i * 200, ARENA.y + 500, null, 24, 1000);
   voice.say('Colin used a skip! No punishment this time!', 3);
   if (phase === 'punish') setPhase('ready');
@@ -256,6 +271,7 @@ function handleEvent(e) {
   side.onEvent(e);
   if (e.type === 'gift' || e.type === 'chat' || e.type === 'like') countForRound(e);
   const reached = layers.onEvent(e);
+  if (e.type === 'gift' && e.delta > 0) sound.gift(reached);
   if (phase === 'vote' && e.type === 'chat') {
     const i = parseVote(e.text, vote.options.length);
     if (i !== null) vote.votes.set(e.user, i);
@@ -289,6 +305,7 @@ function handle(msg) {
       paused = !!msg.control?.paused;
       layers.setCam(msg.control?.camSmall ? 'small' : 'big');
       voice.setEnabled(msg.control?.voice !== false);
+      sound.setEnabled(msg.control?.sfx !== false);
       if (msg.control?.battle && phase !== 'idle') setBattle(true);
       else battleOn = !!msg.control?.battle;
       break;
@@ -310,6 +327,8 @@ function handle(msg) {
 
 function onControl({ action, value }) {
   if (action === 'voice') return voice.setEnabled(value);
+  if (action === 'sfx') return sound.setEnabled(value);
+  if (action === 'sound') return playBoard(value);
   if (action === 'camSmall') return layers.setCam(value ? 'small' : 'big');
   if (action === 'pause') return void (paused = value);
   if (phase === 'idle') {
@@ -330,6 +349,13 @@ function onControl({ action, value }) {
   }
 }
 
+/** A control-page soundboard button: a sound effect or a Jarvis line. */
+function playBoard(id) {
+  const s = soundById(id);
+  if (s?.sfx) sound.play(s.sfx);
+  else if (s?.say) voice.say(s.say, 3);
+}
+
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onmessage = (ev) => {
@@ -345,6 +371,7 @@ connect();
 
 function start() {
   voice.unlock();
+  sound.unlock();
   if (battleOn) startMode('battle');
   else startMode(params.get('mode') && MODES[params.get('mode')] ? params.get('mode') : leastRecent(history));
 }
@@ -367,6 +394,11 @@ function update(dt) {
   if (phase === 'intro' && ms >= INTRO_MS) setPhase('play');
   else if (phase === 'play' && inst) {
     safe(() => inst.update(dt));
+    // Quiet game: Jarvis needles chat.
+    if (mode.id !== 'battle' && ms > 10_000 && voice.quietMs > TAUNT_QUIET_MS) {
+      lastTaunt = pickTaunt(lastTaunt, mode.taunts || TAUNTS);
+      voice.say(lastTaunt, 1);
+    }
     if (phase === 'play' && mode.durationMs && ms >= mode.durationMs) finishRound(inst.timeUp());
   } else if (phase === 'result' && ms >= RESULT_MS) {
     inst = null;
@@ -602,6 +634,8 @@ window.game = {
     return mode?.id;
   },
   spoken: () => voice.spoken(),
+  played: () => sound.played(),
+  sound,
   get timeLeftMs() {
     return phase === 'play' && mode?.durationMs ? Math.max(0, mode.durationMs - sinceMs()) : null;
   },

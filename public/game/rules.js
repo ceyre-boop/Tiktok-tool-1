@@ -146,3 +146,46 @@ export function fmtTime(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+// ---------- sound ----------
+// Control-page soundboard. sfx = a sound from sound.js; say = a Jarvis line (rendered once, cached).
+export const SOUNDBOARD = [
+  { id: 'airhorn', label: '📯 Air horn', sfx: 'airhorn' },
+  { id: 'drumroll', label: '🥁 Drum roll', sfx: 'drumroll' },
+  { id: 'rimshot', label: '🥁 Ba-dum-tss', sfx: 'rimshot' },
+  { id: 'buzzer', label: '❌ Wrong buzzer', sfx: 'buzzer' },
+  { id: 'ding', label: '✅ Ding', sfx: 'ding' },
+  { id: 'womp', label: '📉 Womp womp', sfx: 'womp' },
+  { id: 'siren', label: '🚨 Siren', sfx: 'siren' },
+  { id: 'boom', label: '💥 Boom', sfx: 'boom' },
+  { id: 'whoosh', label: '💨 Whoosh', sfx: 'whoosh' },
+  { id: 'fanfare', label: '🎺 Fanfare', sfx: 'fanfare' },
+  { id: 'cooked', label: '🗣 "Colin is cooked"', say: 'Colin is cooked. Absolutely cooked.' },
+  { id: 'destroy', label: '🗣 "Chat, destroy him"', say: 'Chat. Destroy him.' },
+  { id: 'easy', label: '🗣 "Too easy"', say: 'Too easy. Is that all you have, chat?' },
+  { id: 'wake', label: '🗣 "Wake up, chat"', say: 'Wake up, chat! He thinks you are asleep.' },
+  { id: 'embarrassing', label: '🗣 "Embarrassing"', say: 'Oh dear. That was embarrassing.' },
+  { id: 'nope', label: '🗣 "Absolutely not"', say: 'Absolutely not.' },
+  { id: 'evil', label: '🗣 "Chat is evil"', say: 'Chat is evil tonight. I love it.' },
+  { id: 'respect', label: '🗣 "Respect"', say: 'Okay. I will admit it. That was impressive.' },
+];
+export const soundById = (id) => SOUNDBOARD.find((s) => s.id === id) || null;
+
+// Jarvis needles chat while a game is quiet. Provocative, never mean about anyone real, never
+// asks for gifts outright (gifts are optional).
+export const TAUNTS = [
+  'Chat, he is winning. Are you just going to watch?',
+  'Colin thinks this chat is too nice to beat him. Prove him wrong.',
+  'I have seen sleepier chats. Not many, though.',
+  'Type in chat. Make his life difficult.',
+  'Colin says this chat cannot stop him. Thoughts?',
+  'Every tap makes it harder for him. Just saying.',
+  'Somebody wake up chat. Colin is getting comfortable.',
+  'Is Colin actually good at this, or is chat just being kind?',
+];
+export const TAUNT_QUIET_MS = 30_000; // Jarvis taunts after this long with nothing said
+/** A taunt, never the same one twice in a row. */
+export function pickTaunt(prev, list = TAUNTS, rnd = Math.random) {
+  const pool = list.filter((t) => t !== prev);
+  return pool[Math.floor(rnd() * pool.length)] || list[0];
+}

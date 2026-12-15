@@ -117,9 +117,26 @@ test('modeStats ranks modes by diamonds per minute', () => {
 });
 
 // ---------- server ----------
+// A stand-in for the Jarvis voice: "renders" by writing a tiny file, never loads Kokoro.
+function fakeTts(dir) {
+  const said = [];
+  return {
+    said,
+    render: async (text) => {
+      said.push(text);
+      const f = path.join(dir, `${said.length}.mp3`);
+      fs.writeFileSync(f, 'ID3fake');
+      return f;
+    },
+    warm: async () => {},
+    close: () => {},
+  };
+}
+
 test('server: control, round and stats endpoints', async () => {
   const dataDir = tmp();
-  const srv = startOverlayServer({ port: 4399, dataDir });
+  const tts = fakeTts(dataDir);
+  const srv = startOverlayServer({ port: 4399, dataDir, tts });
   await srv.ready;
   const base = 'http://127.0.0.1:4399';
   const post = (p, body) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -130,6 +147,15 @@ test('server: control, round and stats endpoints', async () => {
     assert.equal(ctl.paused, true);
     assert.equal((await (await fetch(`${base}/api/state`)).json()).control.paused, true);
     assert.equal((await (await post('/api/control', { action: 'camSmall', value: true })).json()).camSmall, true);
+    assert.equal((await (await post('/api/control', { action: 'sfx', value: false })).json()).sfx, false);
+    assert.equal((await post('/api/control', { action: 'sound', value: 'airhorn' })).status, 200);
+    assert.equal((await post('/api/control', { action: 'sound', value: 'not-a-sound' })).status, 400);
+
+    const mp3 = await fetch(`${base}/api/tts?text=${encodeURIComponent('  Chat.   Destroy him. ')}`);
+    assert.equal(mp3.status, 200);
+    assert.match(mp3.headers.get('content-type'), /audio\/mpeg/);
+    assert.deepEqual(tts.said, ['Chat. Destroy him.']);
+    assert.equal((await fetch(`${base}/api/tts?text=%20%20`)).status, 400);
 
     const round = { roundId: 'r1', mode: 'rocks', ms: 60_000, diamonds: 42, gifters: 3, chats: 10, likes: 50, winner: 'chat' };
     assert.equal((await post('/api/round', round)).status, 200);
@@ -147,7 +173,7 @@ test('server: control, round and stats endpoints', async () => {
 
 test('server: gifts get lifetime tier, tier-ups and throne changes', async () => {
   const dataDir = tmp();
-  const srv = startOverlayServer({ port: 4398, dataDir });
+  const srv = startOverlayServer({ port: 4398, dataDir, tts: fakeTts(dataDir) });
   await srv.ready;
   try {
     const sent = [];

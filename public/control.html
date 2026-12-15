@@ -37,10 +37,14 @@
     <button data-mode="boss">Boss Fight</button>
   </div>
 
+  <h3>Soundboard (plays on stream)</h3>
+  <div class="row" id="board"></div>
+
   <h3>Switches</h3>
   <div class="row">
     <button id="battle" data-toggle="battle">⚔️ Battle mode</button>
-    <button id="voice" data-toggle="voice">🔊 Voice</button>
+    <button id="voice" data-toggle="voice">🗣 Jarvis voice</button>
+    <button id="sfx" data-toggle="sfx">🔊 Sound effects</button>
     <button id="pause" data-toggle="pause">⏸ Pause</button>
     <button id="camSmall" data-toggle="camSmall">📷 Small cam</button>
   </div>
@@ -52,13 +56,15 @@
     <tbody id="stats"><tr><td colspan="7" class="muted">No rounds yet</td></tr></tbody>
   </table>
 
-  <script>
+  <script type="module">
+    import { SOUNDBOARD } from '/game/rules.js';
     const $ = (id) => document.getElementById(id);
     const msg = (t) => ($('msg').textContent = t);
     let control = { battle: false, voice: true, paused: false };
     const show = () => {
       $('battle').classList.toggle('on', control.battle);
       $('voice').classList.toggle('on', control.voice);
+      $('sfx').classList.toggle('on', control.sfx !== false);
       $('pause').classList.toggle('on', control.paused);
       $('camSmall').classList.toggle('on', control.camSmall);
     };
@@ -69,6 +75,12 @@
           control = j; show(); msg('Sent');
         }))
         .catch(() => msg('Server not running'));
+    $('board').replaceChildren(...SOUNDBOARD.map((snd) => {
+      const b = document.createElement('button');
+      b.textContent = snd.label;
+      b.onclick = () => post({ action: 'sound', value: snd.id });
+      return b;
+    }));
     document.querySelectorAll('[data-action]').forEach((b) => (b.onclick = () => post({ action: b.dataset.action })));
     document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => post({ action: 'mode', value: b.dataset.mode })));
     document.querySelectorAll('[data-toggle]').forEach((b) => (b.onclick = () => {
