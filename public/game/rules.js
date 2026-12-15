@@ -87,15 +87,15 @@ export function leastRecent(history, modes = PLAY_MODES) {
 }
 
 export const PUNISHMENTS = [
-  'Talk in a British accent for 5 minutes',
-  '10 push-ups on camera',
+  'Talk in a British accent for 1 minute',
+  '5 push-ups on camera',
   'Sing the next chat message',
-  'Chat gives Colin a new name for the stream',
-  'Speak only in questions for 3 minutes',
-  'Read the meanest chat roast out loud',
-  'Dance for 30 seconds, no stopping',
-  'Talk like a sports commentator for the next round',
-  'Do the next round with your eyes closed for 10 seconds',
+  'Chat picks Colin a nickname for the next round',
+  'Speak only in questions for 1 minute',
+  'Read the funniest chat roast out loud',
+  'Dance for 15 seconds',
+  'Talk like a sports commentator for 1 minute',
+  'Do your best evil laugh',
 ];
 /** Three different punishments, rotated by a counter so they don't repeat back to back. */
 export function punishmentOptions(counter) {
