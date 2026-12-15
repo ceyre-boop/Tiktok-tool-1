@@ -567,6 +567,7 @@ function drawFrame(now) {
   else if (phase === 'vote') drawVote();
   else if (phase === 'punish') drawPunish();
   else if (phase === 'ready') drawReady();
+  if (phase === 'play') layers.drawRules(g);
   layers.drawMoments(g);
   fx.draw(g);
   const timeLeftMs = phase === 'play' && mode?.durationMs ? Math.max(0, mode.durationMs - sinceMs()) : null;

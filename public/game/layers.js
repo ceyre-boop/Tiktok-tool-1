@@ -416,15 +416,63 @@ export function createLayers({ fx, voice }) {
     g.restore();
   }
 
+  // Rules box geometry: from the top of the gift lane to the bottom edge, left of the camera.
+  function rulesBox() {
+    const x = 30;
+    const y = LANE_FULL.y;
+    return { x, y, w: CAM.x - 16 - x, h: H - 24 - y };
+  }
+
+  /** Splits str into lines no wider than maxW at the given font size. */
+  function wrap(g, str, size, maxW) {
+    g.font = font(size, 900);
+    const lines = [];
+    let line = '';
+    for (const word of String(str).split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && g.measureText(next).width > maxW) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function drawRulesBox(g) {
+    const box = rulesBox();
+    panel(g, box.x, box.y, box.w, box.h, { fill: 'rgba(10,8,24,0.9)', border: COLORS.pink, lw: 5 });
+    const headH = 56;
+    text(g, 'HOW TO PLAY', box.x + box.w / 2, box.y + 34, { size: 34, color: COLORS.pink, weight: 900 });
+    const pad = 26;
+    const innerW = box.w - pad * 2;
+    const innerH = box.h - headH - pad;
+    const gap = 0.45; // space between rules, in line heights
+    // Largest font where every rule, wrapped, fits the box.
+    let size = 96;
+    let blocks;
+    for (; size >= 24; size -= 2) {
+      blocks = rules.map((r) => wrap(g, r, size, innerW));
+      const lines = blocks.reduce((n, b) => n + b.length, 0);
+      if (lines * size * 1.12 + (blocks.length - 1) * size * gap <= innerH) break;
+    }
+    const lh = size * 1.12;
+    const total = blocks.reduce((n, b) => n + b.length, 0) * lh + (blocks.length - 1) * size * gap;
+    let y = box.y + headH + (innerH - total) / 2 + lh / 2;
+    blocks.forEach((b, i) => {
+      const color = i % 2 ? COLORS.gold : '#fff';
+      for (const line of b) {
+        text(g, line, box.x + box.w / 2, y, { size, color, stroke: '#000' });
+        y += lh;
+      }
+      y += size * gap;
+    });
+  }
+
   function drawBottom(g, { showHook, showRules }) {
-    // Rules strip: while a game is on, the lane shows its rules one line at a time (a gift burst covers it briefly).
+    // While a game is on, the rules box (drawn under the gift bursts by drawRules) has this space.
     const idle = performance.now() - lastGiftAt > HOOK_AFTER_MS;
-    if (showRules && rules.length && !bursts.length) {
-      const i = Math.floor(t / 4) % rules.length;
-      panel(g, LANE.x, LANE.y, LANE.w, LANE.h, { fill: 'rgba(10,8,24,0.88)', border: COLORS.pink, lw: 4 });
-      text(g, `HOW TO PLAY  ${i + 1}/${rules.length}`, LANE.x + LANE.w / 2, LANE.y + 26, { size: 24, color: COLORS.pink, weight: 700 });
-      text(g, rules[i], LANE.x + LANE.w / 2, LANE.y + 72, { size: 46, color: '#fff', stroke: '#000', maxW: LANE.w - 50 });
-    } else if (showHook && idle && !bursts.length) {
+    if (!(showRules && rules.length) && showHook && idle && !bursts.length) {
       // Idle banner when no one has gifted for a while: the game's hook (cheapest way to play),
       // then the no-pressure gift reminders, in turn.
       const lines = [hookText, ...GIFT_REMINDERS].filter(Boolean);
@@ -454,6 +502,8 @@ export function createLayers({ fx, voice }) {
     drawMoments,
     drawSpot,
     drawBottom,
+    /** Every rule of the current game, as big as fits beside the camera; call before drawMoments so gift bursts show on top. */
+    drawRules: (g) => rules.length && drawRulesBox(g),
     setCam,
     setHook: (s) => (hookText = s || ''),
     setRules: (lines) => (rules = Array.isArray(lines) ? lines : []),
